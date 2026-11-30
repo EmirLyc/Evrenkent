@@ -134,6 +134,6 @@ class SuperAdminShellTest extends TestCase
     {
         $admin = $this->superAdmin();
 
-        $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect('/');
+        $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect('/panel/admin-panel');
     }
 }

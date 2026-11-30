@@ -326,12 +326,13 @@ class User extends Authenticatable
      * panel sidebar'da bir tık uzakta). Korumalı bir linke tıklayıp girişe
      * yönlenen kullanıcı yine redirect()->intended() ile o sayfaya döner.
      *
-     * İstisna (12.10.2026, Faz I1): Yayın İşleri Sorumlusu'nun okur tarafında işi yok,
-     * tek işi kendi paneli — doğrudan oraya gelir. Süper Admin hâlâ anasayfaya gelir.
+     * İstisnalar (12.10.2026): Yayın İşleri Sorumlusu'nun okur tarafında işi yok,
+     * tek işi kendi paneli — doğrudan oraya gelir (Faz I1). Süper Admin de girişte
+     * paneline, Genel Bakış'a düşer ("Süper Admin'e Dair": varsayılan açılış sayfası).
      */
     public function redirectPath(): string
     {
-        if ($this->isEditorialManager() && ! $this->hasRole('super_admin')) {
+        if ($this->hasRole('super_admin') || $this->isEditorialManager()) {
             return $this->panelPath();
         }
 

@@ -35,7 +35,7 @@ class AuthenticationTest extends TestCase
     {
         $this->seed(\Database\Seeders\RoleSeeder::class);
 
-        foreach (['super_admin', 'dergi_editoru', 'yazar'] as $role) {
+        foreach (['dergi_editoru', 'yazar'] as $role) {
             $user = User::factory()->create();
             $user->assignRole($role);
 
@@ -44,6 +44,16 @@ class AuthenticationTest extends TestCase
 
             $this->post('/logout');
         }
+    }
+
+    public function test_super_admin_lands_on_overview_after_login(): void
+    {
+        $this->seed(\Database\Seeders\RoleSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('super_admin');
+
+        $this->post('/login', ['email' => $admin->email, 'password' => 'password'])
+            ->assertRedirect('/panel/admin-panel');
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
