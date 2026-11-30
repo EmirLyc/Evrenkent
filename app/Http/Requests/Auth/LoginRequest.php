@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Middleware\EnsureAccountIsActive;
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -42,11 +44,22 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        // Faz I6: askıdaki hesap doğru şifreyle de giremez (Failed olayı yine düşer → işlem kaydı).
+        $suspended = null;
+
+        if (! Auth::attemptWhen($this->only('email', 'password'), function (User $user) use (&$suspended) {
+            if ($user->isSuspended()) {
+                $suspended = $user;
+
+                return false;
+            }
+
+            return true;
+        }, $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => trans('auth.failed'),
+                'email' => $suspended ? EnsureAccountIsActive::message($suspended) : trans('auth.failed'),
             ]);
         }
 

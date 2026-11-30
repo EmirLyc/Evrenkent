@@ -105,27 +105,21 @@ class AdminUserManagementTest extends TestCase
         $this->assertFalse($user->hasRole('okur'));
     }
 
-    public function test_super_admin_cannot_delete_themselves(): void
-    {
-        $admin = $this->superAdmin();
-
-        $this->actingAs($admin)
-            ->delete(route('panel.adminpanel.kullanicilar.sil', $admin))
-            ->assertForbidden();
-
-        $this->assertModelExists($admin);
-    }
-
-    public function test_super_admin_can_delete_another_user(): void
+    /**
+     * Faz I6: kalıcı silme kalktı (yerine askıya alma — KullaniciYonetimiTest). Ne kendi
+     * hesabı ne başkası silinebilir; silme adresi artık yok.
+     */
+    public function test_users_cannot_be_deleted_permanently(): void
     {
         $admin = $this->superAdmin();
         $user = User::factory()->create();
 
-        $this->actingAs($admin)
-            ->delete(route('panel.adminpanel.kullanicilar.sil', $user))
-            ->assertRedirect(route('panel.adminpanel.kullanicilar.index'));
-
-        $this->assertModelMissing($user);
+        foreach ([$admin, $user] as $target) {
+            $this->actingAs($admin)
+                ->delete('/panel/admin-panel/kullanicilar/'.$target->id)
+                ->assertStatus(405);
+            $this->assertModelExists($target);
+        }
     }
 
     public function test_roles_overview_page_shows_real_counts(): void

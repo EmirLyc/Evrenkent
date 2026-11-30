@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -19,7 +20,11 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'is_premium', 'premium_until', 'quota_overrides'])]
+#[Fillable([
+    'name', 'email', 'password', 'is_premium', 'premium_until', 'quota_overrides',
+    // Faz I6 — Kullanıcı Bilgileri (Süper Admin düzenler; kayıt formunda yok).
+    'phone', 'birth_date', 'country', 'city', 'locale', 'newsletter_opt_in', 'marketing_opt_in',
+])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -48,6 +53,35 @@ class User extends Authenticatable
         'okur' => 'Okur',
     ];
 
+    /**
+     * Faz I6 — Rolü Düzenle pop-up'ındaki açıklamalar (mockup 10.4). Sıra = pop-up sırası.
+     * Süper Admin standart yetkilendirmeyle atanamaz (pop-up'ta kilitli).
+     */
+    public const ROLE_DESCRIPTIONS = [
+        'okur' => 'Kitap satın alma, okuma ve kişisel kütüphane kullanma.',
+        'yazar' => 'Okur yetkileri + eser gönderme ve kendi eserlerini yönetme.',
+        'dergi_editoru' => 'Okur ve yazar yetkileri + dergi yönetimi, makale toplama ve yayın süreçlerini yönetme.',
+        self::ROLE_EDITORIAL => 'Okur yetkileri + atanmış eserlerin editoryal incelemesi ve yayın süreci takibi.',
+        'super_admin' => 'Bu rol standart kullanıcı yetkilendirmesiyle atanamaz.',
+    ];
+
+    /** Rolü Düzenle'de seçilebilen roller (tek rol kuralı — "her kullanıcı yalnızca bir role sahip olabilir"). */
+    public const ASSIGNABLE_ROLES = ['okur', 'yazar', 'dergi_editoru', self::ROLE_EDITORIAL];
+
+    /**
+     * Bir rolün kapsadığı alt rol (listede "Yazar · Okur" gibi ikinci rozet — mockup 10.1).
+     * Yetki zinciri: Dergi Editörü ⊃ Yazar ⊃ Okur; Yayın İşleri Sorumlusu ⊃ Okur.
+     */
+    public const ROLE_IMPLIES = [
+        'yazar' => 'okur',
+        'dergi_editoru' => 'yazar',
+        self::ROLE_EDITORIAL => 'okur',
+    ];
+
+    public const STATUS_ACTIVE = 'aktif';
+
+    public const STATUS_SUSPENDED = 'askida';
+
     public static function roleLabel(string $role): string
     {
         return self::ROLE_LABELS[$role] ?? $role;
@@ -61,15 +95,115 @@ class User extends Authenticatable
     /** Yönetim panellerinin üst barında adın altında görünen rol adı (en yetkili rol). */
     public function primaryRoleLabel(): string
     {
+        return self::roleLabel($this->primaryRole() ?? 'okur');
+    }
+
+    /**
+     * En yetkili rol (tek rol kuralından önce birden çok rol atanmış eski hesaplarda da tek
+     * sonuç). Rolsüz hesapta null.
+     */
+    public function primaryRole(): ?string
+    {
         $names = $this->getRoleNames();
 
         foreach (array_keys(self::ROLE_LABELS) as $role) {
             if ($names->contains($role)) {
-                return self::ROLE_LABELS[$role];
+                return $role;
             }
         }
 
-        return 'Okur';
+        return $names->first();
+    }
+
+    /**
+     * Listede ve profilde gösterilecek rol rozetleri: tek rollü hesapta rol + kapsadığı alt rol
+     * (mockup: "Yazar · Okur"), birden çok rolü olan eski hesapta atanmış rollerin hepsi.
+     *
+     * @return list<array{role: string, label: string, implied: bool}>
+     */
+    public function roleBadges(): array
+    {
+        $names = $this->getRoleNames()->sortBy(fn ($role) => array_search($role, array_keys(self::ROLE_LABELS), true))->values();
+
+        if ($names->count() > 1) {
+            return $names->map(fn ($role) => ['role' => $role, 'label' => self::roleLabel($role), 'implied' => false])->all();
+        }
+
+        $role = $names->first();
+        if ($role === null) {
+            return [];
+        }
+
+        $badges = [['role' => $role, 'label' => self::roleLabel($role), 'implied' => false]];
+        if (isset(self::ROLE_IMPLIES[$role])) {
+            $badges[] = ['role' => self::ROLE_IMPLIES[$role], 'label' => self::roleLabel(self::ROLE_IMPLIES[$role]), 'implied' => true];
+        }
+
+        return $badges;
+    }
+
+    /**
+     * Hesap askıda mı — süreli askının bitiş tarihi geçtiyse kendiliğinden aktif sayılır
+     * (ayrı bir zamanlayıcı gerekmesin).
+     */
+    public function isSuspended(): bool
+    {
+        return $this->status === self::STATUS_SUSPENDED
+            && ($this->suspended_until === null || $this->suspended_until->isFuture());
+    }
+
+    /** Şu an askıdaki hesaplar (isSuspended ile aynı koşul, sorgu olarak). */
+    public function scopeSuspended(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_SUSPENDED)
+            ->where(fn (Builder $q) => $q->whereNull('suspended_until')->orWhere('suspended_until', '>', now()));
+    }
+
+    /** Askıda olmayan hesaplar. */
+    public function scopeNotSuspended(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->where('status', '!=', self::STATUS_SUSPENDED)
+            ->orWhere(fn (Builder $q) => $q->whereNotNull('suspended_until')->where('suspended_until', '<=', now())));
+    }
+
+    /**
+     * Hesabı askıya alır: giriş yapamaz, açık oturumları düşer (veritabanı oturumları silinir,
+     * "beni hatırla" anahtarı yenilenir; dosya / çerez sürücüsünde de `EnsureAccountIsActive`
+     * bir sonraki istekte çıkış yaptırır).
+     */
+    public function suspend(self $by, string $reason, ?\DateTimeInterface $until = null): void
+    {
+        $this->forceFill([
+            'status' => self::STATUS_SUSPENDED,
+            'suspension_reason' => $reason,
+            'suspended_at' => now(),
+            'suspended_until' => $until,
+            'suspended_by' => $by->getKey(),
+            'remember_token' => \Illuminate\Support\Str::random(60),
+        ])->save();
+
+        if (config('session.driver') === 'database') {
+            \Illuminate\Support\Facades\DB::connection(config('session.connection'))
+                ->table(config('session.table', 'sessions'))
+                ->where('user_id', $this->getKey())
+                ->delete();
+        }
+    }
+
+    public function liftSuspension(): void
+    {
+        $this->forceFill([
+            'status' => self::STATUS_ACTIVE,
+            'suspension_reason' => null,
+            'suspended_at' => null,
+            'suspended_until' => null,
+            'suspended_by' => null,
+        ])->save();
+    }
+
+    public function suspendedBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'suspended_by');
     }
 
     /**
@@ -85,6 +219,12 @@ class User extends Authenticatable
             'is_premium' => 'boolean',
             'premium_until' => 'datetime',
             'quota_overrides' => 'array',
+            'suspended_at' => 'datetime',
+            'suspended_until' => 'datetime',
+            'last_login_at' => 'datetime',
+            'birth_date' => 'date',
+            'newsletter_opt_in' => 'boolean',
+            'marketing_opt_in' => 'boolean',
         ];
     }
 

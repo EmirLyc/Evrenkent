@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\AccountHistory;
 use App\Support\AuditLog;
 use Illuminate\Support\ServiceProvider;
 
@@ -22,5 +23,6 @@ class AppServiceProvider extends ServiceProvider
     {
         // İşlem kaydı: giriş / çıkış / başarısız giriş / kayıt / şifre sıfırlama (Faz I1).
         AuditLog::listen();
+        AccountHistory::listen();
     }
 }

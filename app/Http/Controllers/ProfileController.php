@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Support\AccountHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,7 +33,9 @@ class ProfileController extends Controller
             $request->user()->email_verified_at = null;
         }
 
+        $changed = array_keys($request->user()->getDirty());
         $request->user()->save();
+        AccountHistory::profileUpdated($request->user(), $changed);
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }

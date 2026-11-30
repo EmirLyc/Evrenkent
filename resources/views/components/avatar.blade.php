@@ -1,4 +1,4 @@
-@props(['name', 'id' => null])
+@props(['name', 'id' => null, 'size' => 'w-8 h-8 text-xs'])
 
 @php
     // Kişiye göre tutarlı bir renk — id (veya isim) hash'lenip sabit bir paletten seçiliyor,
@@ -14,6 +14,6 @@
         ->implode('');
 @endphp
 
-<span {{ $attributes->merge(['class' => "inline-flex items-center justify-center w-8 h-8 rounded-full text-white text-xs font-semibold shrink-0 $color"]) }}>
+<span {{ $attributes->merge(['class' => "inline-flex items-center justify-center $size rounded-full text-white font-semibold shrink-0 $color"]) }}>
     {{ mb_strtoupper($initials) }}
 </span>

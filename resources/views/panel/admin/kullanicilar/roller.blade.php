@@ -9,9 +9,9 @@
             Evrenkent şu an 5 sabit rol üzerinden çalışıyor — dinamik izin/rol oluşturma
             altyapısı yok, bu yüzden burada uydurma bir "izin matrisi" göstermek yerine
             gerçek kullanıcı sayılarıyla birlikte her rolün gerçekten neye yetkisi olduğu
-            özetleniyor. Bir kullanıcının rolünü değiştirmek için
+            özetleniyor. Her kullanıcı yalnızca bir role sahip olabilir; rolü
             <a href="{{ route('panel.adminpanel.kullanicilar.index') }}" class="underline">Kullanıcılar</a>
-            listesinden düzenleyebilirsiniz.
+            listesindeki "⋯ › Rolü Düzenle" ile değiştirilir (Süper Admin atanamaz).
         </p>
     </div>
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountIsActive;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
         ]);
+
+        // Faz I6: askıya alınan hesabın açık oturumu düşer.
+        $middleware->web(append: [EnsureAccountIsActive::class]);
 
         // Railway (ve benzeri PaaS'lar) HTTPS'i kendi proxy'sinde sonlandırıyor,
         // uygulamaya düz HTTP olarak iletiyor. Bunu Laravel'e bildirmezsek

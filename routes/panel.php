@@ -290,16 +290,22 @@ Route::middleware('auth')->prefix('panel')->as('panel.')->group(function () {
         Route::get('/premium', [AdminPremiumController::class, 'edit'])->name('premium.edit');
         Route::put('/premium', [AdminPremiumController::class, 'update'])->name('premium.guncelle');
 
-        // Kullanıcılar/Yazarlar/Dergi Editörleri (?rol= filtresiyle aynı liste) + Roller
-        // ve Yetkiler (Faz 5 — bkz. UI_RESTYLE_NOTES.md).
+        // Kullanıcı Yönetimi (Faz 5 + yönetim revizesi Faz I6 — bkz. UI_RESTYLE_NOTES.md):
+        // liste (?rol= sekmeleri), Kullanıcıyı Görüntüle, Rolü Düzenle (tek rol), Hesap Geçmişi,
+        // askıya alma. Kalıcı silme yok (Faz I6) — yerine askıya alma.
         Route::prefix('kullanicilar')->as('kullanicilar.')->group(function () {
             Route::get('/', [AdminUserController::class, 'index'])->name('index');
             Route::get('/roller', [AdminUserController::class, 'roles'])->name('roller');
             Route::get('/yeni', [AdminUserController::class, 'create'])->name('yeni');
             Route::post('/', [AdminUserController::class, 'store'])->name('store');
+            Route::get('/{user}', [AdminUserController::class, 'show'])->whereNumber('user')->name('goster');
+            Route::get('/{user}/onizleme', [AdminUserController::class, 'preview'])->name('onizleme');
+            Route::get('/{user}/hesap-gecmisi', [AdminUserController::class, 'history'])->name('gecmis');
             Route::get('/{user}/duzenle', [AdminUserController::class, 'edit'])->name('duzenle');
             Route::put('/{user}', [AdminUserController::class, 'update'])->name('guncelle');
-            Route::delete('/{user}', [AdminUserController::class, 'destroy'])->name('sil');
+            Route::put('/{user}/rol', [AdminUserController::class, 'updateRole'])->name('rol');
+            Route::post('/{user}/askiya-al', [AdminUserController::class, 'suspend'])->name('askiya-al');
+            Route::delete('/{user}/askiya-al', [AdminUserController::class, 'unsuspend'])->name('askiyi-kaldir');
         });
     });
 });
