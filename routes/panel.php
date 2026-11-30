@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminArticleController;
 use App\Http\Controllers\AdminBookController;
 use App\Http\Controllers\AdminCategoryController;
 use App\Http\Controllers\AdminDiscountController;
+use App\Http\Controllers\AdminEditorialController;
 use App\Http\Controllers\AdminMagazineController;
 use App\Http\Controllers\AdminMagazineIssueController;
 use App\Http\Controllers\AdminPremiumController;
@@ -172,6 +173,10 @@ Route::middleware('auth')->prefix('panel')->as('panel.')->group(function () {
         Route::get('/', [YayinIsleriController::class, 'index'])->name('index');
         Route::get('/inceleme-kuyrugu', [YayinIsleriController::class, 'incelemeKuyrugu'])->name('inceleme-kuyrugu');
         Route::get('/eserlerim', [YayinIsleriController::class, 'eserlerim'])->name('eserlerim');
+        // Faz I2: atanmış kitabın inceleme sayfası + sorumlunun kararları (policy: yalnız kendi sorumlusu).
+        Route::get('/eser/kitap/{book}', [YayinIsleriController::class, 'eser'])->name('eser');
+        Route::post('/eser/kitap/{book}/revizyon', [YayinIsleriController::class, 'requestRevision'])->name('eser.revizyon');
+        Route::post('/eser/kitap/{book}/nihai-onay', [YayinIsleriController::class, 'sendToFinal'])->name('eser.nihai-onay');
         Route::get('/yazismalar', [YayinIsleriController::class, 'yazismalar'])->name('yazismalar');
         Route::get('/takvim', [YayinIsleriController::class, 'takvim'])->name('takvim');
         Route::get('/ayarlar', [YayinIsleriController::class, 'ayarlar'])->name('ayarlar');
@@ -225,6 +230,10 @@ Route::middleware('auth')->prefix('panel')->as('panel.')->group(function () {
             Route::get('/{book}/duzenle', [AdminBookController::class, 'edit'])->name('duzenle');
             Route::put('/{book}', [AdminBookController::class, 'update'])->name('guncelle');
             Route::delete('/{book}', [AdminBookController::class, 'destroy'])->name('sil');
+            // Faz I2 — editoryal akış: sorumlu ata/değiştir, yayın planı (3 tarih), nihai onaydan geri gönder.
+            Route::post('/{book}/sorumlu', [AdminEditorialController::class, 'assign'])->name('sorumlu');
+            Route::put('/{book}/yayin-plani', [AdminEditorialController::class, 'plan'])->name('yayin-plani');
+            Route::post('/{book}/geri-gonder', [AdminEditorialController::class, 'returnToAssignee'])->name('geri-gonder');
         });
 
         // Dergiler (Faz E): dergi tanımı + Süper Admin'in atadığı editör ve yazarlar.

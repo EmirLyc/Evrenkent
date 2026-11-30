@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ContentStatus;
 use App\Models\Concerns\HasDocuments;
+use App\Models\Concerns\HasEditorialWorkflow;
 use App\Models\Concerns\IsPublication;
 use App\Models\Concerns\LogsStatusChanges;
 use App\Support\PlatformSettings;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Storage;
 class Book extends Model
 {
     use HasDocuments;
+    use HasEditorialWorkflow;
 
     /** @use HasFactory<BookFactory> */
     use HasFactory;
@@ -174,15 +176,25 @@ class Book extends Model
         return $this->status === ContentStatus::Yayinda
             || ($this->status === ContentStatus::Onaylandi && $this->scheduled_publish_at !== null)
             || ($user && $user->id === $this->author_id)
-            || ($user && $user->hasRole('super_admin'));
+            || $this->isReviewableBy($user);
     }
 
     /**
      * Bölümleri bu kullanıcı okuyabilir mi — yazarı her zaman; diğerleri kitap yayındaysa
      * ve ücretsizse ya da satın aldılarsa. Okuma sayfası ve gömülü belgeler (Faz F2) aynı
      * kuralı kullansın diye tek yerde (bkz. BookController::read, Document::isViewableBy).
+     *
+     * Faz I2: Süper Admin ve kitaba atanmış Yayın İşleri Sorumlusu da (yayımlanmamış olsa bile,
+     * satın almadan) okuyabilir — inceleme okuması. O okuma okuma listesine / ilerlemeye / satın
+     * almaya yazılmaz (bkz. isReadableAsReader, BookController::read).
      */
     public function isReadableBy(?User $user): bool
+    {
+        return $this->isReadableAsReader($user) || $this->isReviewableBy($user);
+    }
+
+    /** Okur olarak (yazar, ücretsiz ya da satın alınmış yayındaki kitap) okuyabilir mi. */
+    public function isReadableAsReader(?User $user): bool
     {
         if ($user && $user->id === $this->author_id) {
             return true;

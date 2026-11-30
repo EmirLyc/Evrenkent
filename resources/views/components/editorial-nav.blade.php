@@ -6,12 +6,17 @@
 --}}
 @php
     $user = auth()->user();
+    // Faz I2: kuyrukta işlem bekleyen (İnceleme bekliyor + Yeniden inceleme) eser sayısı.
+    $queueCount = \App\Models\Book::query()->assignedTo($user)
+        ->where('status', \App\Enums\ContentStatus::Incelemede)
+        ->whereIn('review_stage', [\App\Enums\ReviewStage::EditoryalSurec, \App\Enums\ReviewStage::YenidenInceleme])
+        ->count();
 
     $groups = [
         'Yayın İşleri' => [
             ['Ana Sayfa', 'home', route('panel.yayinisleri.index'), 'panel.yayinisleri.index'],
-            ['İnceleme Kuyruğu', 'clipboard-document-list', route('panel.yayinisleri.inceleme-kuyrugu'), 'panel.yayinisleri.inceleme-kuyrugu'],
-            ['Sorumlu Olduğum Eserler', 'document-text', route('panel.yayinisleri.eserlerim'), 'panel.yayinisleri.eserlerim'],
+            ['İnceleme Kuyruğu', 'clipboard-document-list', route('panel.yayinisleri.inceleme-kuyrugu'), 'panel.yayinisleri.inceleme-kuyrugu', $queueCount],
+            ['Sorumlu Olduğum Eserler', 'document-text', route('panel.yayinisleri.eserlerim'), 'panel.yayinisleri.eserlerim|panel.yayinisleri.eser'],
             ['Yazışmalar', 'chat-bubble-left-right', route('panel.yayinisleri.yazismalar'), 'panel.yayinisleri.yazismalar'],
             ['Takvim', 'calendar-days', route('panel.yayinisleri.takvim'), 'panel.yayinisleri.takvim'],
         ],
@@ -43,11 +48,15 @@
         <div class="mb-7">
             <div class="{{ $groupHeading }}">{{ $group }}</div>
             <div class="space-y-0.5">
-                @foreach ($links as [$label, $icon, $href, $routeName])
-                    @php($active = request()->routeIs($routeName))
+                @foreach ($links as $link)
+                    @php([$label, $icon, $href, $routeName] = $link)
+                    @php($active = request()->routeIs(...explode('|', $routeName)))
                     <a href="{{ $href }}" @if ($active) aria-current="page" @endif class="{{ $navLinkBase }} {{ $active ? $navLinkActive : $navLinkInactive }}">
                         @svg('heroicon-o-' . $icon, 'w-4 h-4 shrink-0')
-                        <span class="truncate">{{ $label }}</span>
+                        <span class="truncate flex-1">{{ $label }}</span>
+                        @if (! empty($link[4]))
+                            <span class="min-w-[1.25rem] h-5 px-1 rounded-full bg-red-500 text-white text-[11px] leading-5 text-center shrink-0" title="İşlem bekleyen">{{ $link[4] }}</span>
+                        @endif
                     </a>
                 @endforeach
             </div>

@@ -11,7 +11,9 @@
 --}}
 @php
     $pending = [\App\Enums\ContentStatus::Gonderildi, \App\Enums\ContentStatus::Incelemede];
-    $pendingBooks = \App\Models\Book::whereIn('status', $pending)->count();
+    // Kitapta Süper Admin'i bekleyen: ilk değerlendirme + nihai onay (Faz I2; editoryal süreç sorumluda).
+    $pendingBooks = \App\Models\Book::where(fn ($q) => $q->where('status', \App\Enums\ContentStatus::Gonderildi)
+        ->orWhere('review_stage', \App\Enums\ReviewStage::NihaiOnayda))->count();
     $pendingMagazine = \App\Models\Article::whereIn('status', $pending)->count()
         + \App\Models\MagazineIssue::whereIn('status', $pending)->count();
 

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ContentStatus;
+use App\Enums\ReviewStage;
 use App\Models\Book;
 use App\Models\Category;
 use App\Models\User;
 use App\Support\DictionaryDocument;
+use App\Support\EditorialWorkflow;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,35 +17,143 @@ use Illuminate\View\View;
 
 /**
  * Süper Admin'in Kitaplar yönetimi (liste/oluştur/düzenle/sil). Durum sadece İçerik
- * Onayları akışıyla değişir.
+ * Onayları ve editoryal akışla (Faz I2, AdminEditorialController) değişir.
  */
 class AdminBookController extends Controller
 {
     use Concerns\ResolvesBookPrice;
 
+/**
+     * Kitaplar (12.10.2026 revizesi, Faz I2 — görsel 3.0/3.1): üç üst başlık
+     *   Hazırlık Aşamasındaki Kitaplar (gönderilmiş, nihai onay verilmemiş) · Yayına Hazır Kitaplar
+     *   (yayın onayı verilmiş, tarihini bekliyor) · Yayınlanmış Kitaplar
+     * + alt sekmede Yazar Taslakları; arama sekme verilmeden yapılırsa bütün kitaplarda arar.
+     * Durum kartları seçili başlığın alt aşamaları (tıklanınca filtre). Sözlükler (?tur=sozluk)
+     * kendi tasarımına (Faz I5) kadar eski düz listede.
+     */
     public function index(Request $request): View
     {
         $this->authorize('viewAny', Book::class);
 
-        // Menüde "Kitaplar" ve "Sözlükler" (Faz G3) aynı liste, ?tur=sozluk ile.
+        // Menüde "Kitaplar" ve "Sözlükler" (Faz G3) aynı controller, ?tur=sozluk ile.
         $tur = $request->query('tur') === Book::KIND_SOZLUK ? Book::KIND_SOZLUK : Book::KIND_KITAP;
+        $q = $request->string('q')->trim()->toString();
+        $durum = $request->string('durum')->toString();
+        $legacyStatus = ContentStatus::tryFrom($durum);
 
-        $books = Book::query()
-            ->where('kind', $tur)
-            ->when($request->filled('q'), fn ($query) => $query->where('title', 'like', '%'.addcslashes($request->string('q'), '%_\\').'%'))
-            ->when($request->filled('durum'), fn ($query) => $query->where('status', $request->string('durum')))
-            ->with('author')
-            ->withCount('entries')
-            ->latest('updated_at')
+        if ($tur === Book::KIND_SOZLUK) {
+            $books = Book::query()
+                ->where('kind', $tur)
+                ->when($q !== '', fn ($query) => $query->where('title', 'like', '%'.addcslashes($q, '%_\\').'%'))
+                ->when($legacyStatus, fn ($query) => $query->where('status', $legacyStatus))
+                ->with('author')
+                ->withCount('entries')
+                ->latest('updated_at')
+                ->paginate(20)
+                ->withQueryString();
+
+            return view('panel.admin.kitaplar.sozlukler', compact('books', 'tur', 'q', 'durum'));
+        }
+
+        $sekme = $request->query('sekme');
+        if (! array_key_exists((string) $sekme, self::TABS)) {
+            // Eski bağlantılar (?durum=taslak…) ve sekmesiz arama: bütün kitaplar.
+            $sekme = ($q !== '' || $legacyStatus) ? 'tum' : 'hazirlik';
+        }
+
+        $base = fn () => Book::query()->where('kind', Book::KIND_KITAP);
+        $counts = collect(self::TABS)->map(fn ($label, $key) => $this->tabScope($base(), $key)->count());
+
+        $stageCards = match ($sekme) {
+            'hazirlik' => [
+                ['ilk_degerlendirme', 'İlk Değerlendirme', 'inbox-arrow-down', 'bg-slate-100 text-slate-600'],
+                ['incelemede', 'İncelemede', 'clipboard-document-check', 'bg-orange-50 text-orange-600'],
+                ['revizyonda', 'Revizyonda', 'pencil-square', 'bg-sky-50 text-sky-600'],
+                ['nihai_onayda', 'Nihai Onayda', 'check-badge', 'bg-violet-50 text-violet-600'],
+            ],
+            'yayina-hazir' => [
+                ['yayina_hazir', 'Yayına Hazır', 'check-circle', 'bg-emerald-50 text-emerald-600'],
+                ['planlandi', 'Planlandı', 'calendar-days', 'bg-blue-50 text-blue-600'],
+            ],
+            default => [],
+        };
+        $stageCards = array_map(fn (array $card) => [
+            'key' => $card[0], 'label' => $card[1], 'icon' => $card[2], 'tone' => $card[3],
+            'count' => $this->stageFilter($this->tabScope($base(), $sekme), $card[0])->count(),
+        ], $stageCards);
+
+        $sorumlu = $request->string('sorumlu')->toString();
+        $kategori = $request->integer('kategori');
+        $sirala = $request->string('sirala')->toString();
+
+        $books = $this->tabScope($base(), $sekme)
+            ->when($q !== '', function ($query) use ($q) {
+                $like = '%'.addcslashes($q, '%_\\').'%';
+                $query->where(fn ($w) => $w->where('title', 'like', $like)
+                    ->orWhere('subtitle', 'like', $like)
+                    ->orWhereHas('author', fn ($a) => $a->where('name', 'like', $like)));
+            })
+            ->when($durum !== '' && ! $legacyStatus, fn ($query) => $this->stageFilter($query, $durum))
+            ->when($legacyStatus, fn ($query) => $query->where('status', $legacyStatus))
+            ->when($sorumlu === 'yok', fn ($query) => $query->whereNull('assignee_id'))
+            ->when(ctype_digit($sorumlu), fn ($query) => $query->where('assignee_id', (int) $sorumlu))
+            ->when($kategori > 0, fn ($query) => $query->whereHas('categories', fn ($c) => $c->whereKey($kategori)))
+            ->with(['author', 'assignee', 'categories', 'latestReview.reviewer'])
+            ->tap(fn ($query) => match ($sirala) {
+                'yayin' => $query->orderByRaw('scheduled_publish_at is null')->orderBy('scheduled_publish_at'),
+                'inceleme' => $query->orderByRaw('editorial_review_due_at is null')->orderBy('editorial_review_due_at'),
+                'baslik' => $query->orderBy('title'),
+                default => $query->latest('updated_at'),
+            })
             ->paginate(20)
             ->withQueryString();
 
         return view('panel.admin.kitaplar.index', [
             'books' => $books,
-            'tur' => $tur,
-            'q' => $request->string('q')->toString(),
-            'durum' => $request->string('durum')->toString(),
+            'sekme' => $sekme,
+            'tabs' => self::TABS,
+            'counts' => $counts,
+            'stageCards' => $stageCards,
+            'q' => $q,
+            'durum' => $durum,
+            'sorumlu' => $sorumlu,
+            'kategori' => $kategori,
+            'sirala' => $sirala,
+            'candidates' => EditorialWorkflow::candidates(),
+            'categories' => Category::orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /** Kitaplar sayfasının başlıkları (taslak ve tum alt/yardımcı görünümler). */
+    public const TABS = [
+        'hazirlik' => 'Hazırlık Aşamasındaki Kitaplar',
+        'yayina-hazir' => 'Yayına Hazır Kitaplar',
+        'yayinlanmis' => 'Yayınlanmış Kitaplar',
+        'taslak' => 'Yazar Taslakları',
+        'tum' => 'Tüm Kitaplar',
+    ];
+
+    private function tabScope(Builder $query, string $tab): Builder
+    {
+        return match ($tab) {
+            'hazirlik' => $query->inPreparation(),
+            'yayina-hazir' => $query->where('status', ContentStatus::Onaylandi),
+            'yayinlanmis' => $query->where('status', ContentStatus::Yayinda),
+            'taslak' => $query->where('status', ContentStatus::Taslak),
+            default => $query,
+        };
+    }
+
+    /** Durum kartı / "Tüm Durumlar" filtresi: editoryal aşama (+ Planlandı). */
+    private function stageFilter(Builder $query, string $key): Builder
+    {
+        return match ($key) {
+            'incelemede' => $query->whereIn('review_stage', [ReviewStage::EditoryalSurec, ReviewStage::YenidenInceleme]),
+            'planlandi' => $query->where('status', ContentStatus::Onaylandi)->where('scheduled_publish_at', '>', now()),
+            'yayina_hazir' => $query->where('status', ContentStatus::Onaylandi)
+                ->where(fn ($w) => $w->whereNull('scheduled_publish_at')->orWhere('scheduled_publish_at', '<=', now())),
+            default => ReviewStage::tryFrom($key) ? $query->where('review_stage', $key) : $query,
+        };
     }
 
     public function create(): View

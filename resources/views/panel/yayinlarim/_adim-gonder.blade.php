@@ -46,7 +46,7 @@
                 <form method="POST" action="{{ $isBook ? route('panel.yayinlarim.kitap.gonder', $work) : route('panel.yayinlarim.makale.gonder', $work) }}">
                     @csrf
                     <button type="submit" class="btn-dark h-11 px-5" @disabled($missing->isNotEmpty())>
-                        <x-heroicon-o-paper-airplane class="w-5 h-5" /> Yayına Gönder
+                        <x-heroicon-o-paper-airplane class="w-5 h-5" /> {{ $isBook ? 'Yayınevine Gönder' : 'Yayına Gönder' }}
                     </button>
                 </form>
                 @if ($missing->isNotEmpty())

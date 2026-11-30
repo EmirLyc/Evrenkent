@@ -3,13 +3,17 @@
 namespace App\Policies;
 
 use App\Enums\ContentStatus;
+use App\Enums\ReviewStage;
 use App\Models\Book;
 use App\Models\User;
+use App\Support\EditorialWorkflow;
 
 class BookPolicy
 {
     /**
-     * Kitap onay akışında Dergi Editörü adımı yoktur: Yazar -> doğrudan Süper Admin.
+     * Kitap onay akışında Dergi Editörü adımı yoktur. Faz I2 (12.10.2026): Yazar → Süper Admin
+     * (ilk değerlendirme, yayın planı, sorumlu ataması) → Yayın İşleri Sorumlusu (editoryal süreç,
+     * nihai onaya gönderme) → Süper Admin (yayın onayı). Bkz. App\Support\EditorialWorkflow.
      */
     public function viewAny(User $user): bool
     {
@@ -18,7 +22,38 @@ class BookPolicy
 
     public function view(User $user, Book $book): bool
     {
-        return $user->hasRole('super_admin') || $book->author_id === $user->id;
+        return $book->author_id === $user->id || $book->isReviewableBy($user);
+    }
+
+    /**
+     * Sorumlunun inceleme sayfası (Yayın İşleri paneli): yalnız kitabın o anki sorumlusu —
+     * başkasına atanmış kitabı açamaz.
+     */
+    public function review(User $user, Book $book): bool
+    {
+        return $user->isEditorialManager() && $book->assignee_id === $user->id;
+    }
+
+    /** Sorumlu: yazardan revizyon iste / Nihai Onaya Gönder — editoryal süreçteyken. */
+    public function reviewerAct(User $user, Book $book): bool
+    {
+        return $this->review($user, $book)
+            && $book->status === ContentStatus::Incelemede
+            && (bool) $book->review_stage?->isActionableByReviewer();
+    }
+
+    /** Sorumlu Ata / Değiştir ve Yayın Planı — yalnız Süper Admin, yayımlanmamış kitapta. */
+    public function assign(User $user, Book $book): bool
+    {
+        return $user->hasRole('super_admin') && EditorialWorkflow::canAssign($book);
+    }
+
+    /** Nihai onaydaki kitabı sorumluya geri gönder. */
+    public function returnToAssignee(User $user, Book $book): bool
+    {
+        return $user->hasRole('super_admin')
+            && $book->status === ContentStatus::Incelemede
+            && $book->review_stage === ReviewStage::NihaiOnayda;
     }
 
     public function create(User $user): bool
@@ -71,16 +106,25 @@ class BookPolicy
     }
 
     /**
-     * Onaylama/reddetme/yayınlama sadece Süper Admin yetkisindedir.
+     * Onaylama/reddetme/yayınlama sadece Süper Admin yetkisindedir: ilk değerlendirmede
+     * (doğrudan karar, eski yol) ya da sorumlunun nihai onaya gönderdiği kitapta. Süper Admin
+     * kitabı kendine atadıysa editoryal süreci kendisi yürütür, nihai onaya göndermeden karar verir.
      */
     public function approve(User $user, Book $book): bool
     {
-        return $user->hasRole('super_admin') && $book->status === ContentStatus::Gonderildi;
+        return $user->hasRole('super_admin') && $this->awaitsSuperAdminDecision($user, $book);
     }
 
     public function reject(User $user, Book $book): bool
     {
-        return $user->hasRole('super_admin') && $book->status === ContentStatus::Gonderildi;
+        return $user->hasRole('super_admin') && $this->awaitsSuperAdminDecision($user, $book);
+    }
+
+    private function awaitsSuperAdminDecision(User $user, Book $book): bool
+    {
+        return $book->status === ContentStatus::Gonderildi
+            || ($book->status === ContentStatus::Incelemede
+                && ($book->review_stage === ReviewStage::NihaiOnayda || $book->assignee_id === $user->id));
     }
 
     public function publish(User $user, Book $book): bool

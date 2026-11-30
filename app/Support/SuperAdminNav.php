@@ -70,7 +70,10 @@ class SuperAdminNav
 
         $tabs = match ($group) {
             'kitaplar' => [
-                ['Tüm Kitaplar', route('panel.adminpanel.kitaplar.index'), str_starts_with($name, 'panel.adminpanel.kitaplar.')],
+                // Faz I2: Kitaplar sayfası 3 başlıklı (Hazırlık / Yayına Hazır / Yayınlanmış); yazarların
+                // henüz göndermediği taslaklar ayrı sekmede (eski "Tüm Kitaplar"da hepsi bir aradaydı).
+                ['Kitaplar', route('panel.adminpanel.kitaplar.index'), str_starts_with($name, 'panel.adminpanel.kitaplar.') && $request->query('sekme') !== 'taslak'],
+                ['Yazar Taslakları', route('panel.adminpanel.kitaplar.index', ['sekme' => 'taslak']), $name === 'panel.adminpanel.kitaplar.index' && $request->query('sekme') === 'taslak'],
                 ['Onay Bekleyenler', route('panel.adminpanel.onaylar.index', ['tur' => 'kitaplar']), str_starts_with($name, 'panel.adminpanel.onaylar.')],
                 ['Reddedilenler', route('panel.adminpanel.reddedilenler.index'), str_starts_with($name, 'panel.adminpanel.reddedilenler.')],
             ],

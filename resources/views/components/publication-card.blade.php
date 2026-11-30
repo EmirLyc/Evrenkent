@@ -77,7 +77,7 @@
                     <form method="POST" action="{{ $routes['submit'] }}">
                         @csrf
                         <button type="submit" class="w-full flex items-center gap-2 px-3 py-2 text-left text-slate-700 hover:bg-slate-50">
-                            <x-heroicon-o-paper-airplane class="w-4 h-4" /> Onaya Gönder
+                            <x-heroicon-o-paper-airplane class="w-4 h-4" /> {{ $isBook ? 'Yayınevine Gönder' : 'Onaya Gönder' }}
                         </button>
                     </form>
                 @endcan

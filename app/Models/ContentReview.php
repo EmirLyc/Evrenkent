@@ -34,7 +34,32 @@ class ContentReview extends Model
             'revizyon_istendi' => ['label' => 'Düzeltme istendi', 'icon' => 'arrow-uturn-left', 'tone' => 'orange'],
             'reddedildi' => ['label' => 'Kalıcı olarak reddedildi', 'icon' => 'no-symbol', 'tone' => 'red'],
             'yayinda' => ['label' => 'Yayınlandı', 'icon' => 'globe-alt', 'tone' => 'slate'],
+            // Faz I2 — editoryal akış.
+            'atandi' => ['label' => 'Sorumlu atandı', 'icon' => 'user-plus', 'tone' => 'sky'],
+            'plan_guncellendi' => ['label' => 'Yayın planı güncellendi', 'icon' => 'calendar-days', 'tone' => 'slate'],
+            'nihai_onaya_gonderildi' => ['label' => 'Editoryal inceleme tamamlandı, nihai onaya gönderildi', 'icon' => 'check-badge', 'tone' => 'emerald'],
+            'geri_gonderildi' => ['label' => 'Nihai onaydan sorumluya geri gönderildi', 'icon' => 'arrow-uturn-left', 'tone' => 'orange'],
             default => ['label' => $this->action, 'icon' => 'information-circle', 'tone' => 'slate'],
+        };
+    }
+
+    /**
+     * Yönetim listelerindeki "Son İşlem" adı (görsel 2.0/3.0: Yeni atandı, Revize dosya yüklendi,
+     * Revizyon istendi, Nihai onaya gönderildi…).
+     */
+    public function lastActionLabel(): string
+    {
+        return match ($this->action) {
+            'gonderildi' => str_contains((string) $this->note, 'yeniden') ? 'Yazar yeniden gönderdi' : 'Yazar gönderdi',
+            'atandi' => 'Yeni atandı',
+            'plan_guncellendi' => 'Yayın planı güncellendi',
+            'revizyon_istendi' => 'Revizyon istendi',
+            'nihai_onaya_gonderildi' => 'Nihai onaya gönderildi',
+            'geri_gonderildi' => 'Süper Admin geri gönderdi',
+            'onaylandi' => 'Yayın onayı verildi',
+            'yayinda' => 'Yayınlandı',
+            'reddedildi' => 'Kalıcı olarak reddedildi',
+            default => $this->step()['label'],
         };
     }
 }

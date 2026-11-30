@@ -111,6 +111,12 @@ class User extends Authenticatable
         return $this->hasMany(Book::class, 'author_id');
     }
 
+    /** Faz I2: sorumlusu olduğu (kendisine atanmış) kitaplar / sözlükler. */
+    public function assignedBooks(): HasMany
+    {
+        return $this->hasMany(Book::class, 'assignee_id');
+    }
+
     public function articles(): HasMany
     {
         return $this->hasMany(Article::class, 'author_id');

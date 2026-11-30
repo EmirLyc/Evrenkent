@@ -69,8 +69,11 @@ class BookController extends Controller
     {
         $user = auth()->user();
         $isAuthor = $user && $user->id === $book->author_id;
+        // Faz I2: Süper Admin ve kitaba atanmış Yayın İşleri Sorumlusu yayımlanmamış kitabı da
+        // okuma modunda açar (inceleme). Başkasına atanmış kitap sorumluya 404 — varlığı bile görünmez.
+        $isReviewer = $book->isReviewableBy($user);
 
-        abort_unless($book->status === ContentStatus::Yayinda || $isAuthor, 404);
+        abort_unless($book->status === ContentStatus::Yayinda || $isAuthor || $isReviewer, 404);
 
         if (! $book->isReadableBy($user)) {
             return redirect()->route('kitaplar.show', $book)
@@ -78,7 +81,10 @@ class BookController extends Controller
         }
 
         $chapters = $book->chapters;
-        $readingListItem = $user?->readingListItemFor($book);
+        // İnceleme okuması (satın almadan, okur olarak erişimi yok): okuma listesi / ilerleme /
+        // Kitaplığım kaydı oluşmaz, okur araçları (işaret, "tamamlandı") kapalı.
+        $reviewMode = $isReviewer && ! $book->isReadableAsReader($user);
+        $readingListItem = $reviewMode ? null : $user?->readingListItemFor($book);
 
         // Kaldığı bölüm sonradan silinmiş olabilir (editör kitabı her kayıtta bölümlere yeniden
         // ayırıyor, fazla bölümler gidiyor) — o zaman kitabın başından açılır, 404 değil.
@@ -96,7 +102,7 @@ class BookController extends Controller
         }
 
         // Yazarın kendi taslağını önizlemesi okuma listesine / Kitaplığım'a girmesin.
-        if ($user && $chapter && $book->status === ContentStatus::Yayinda) {
+        if ($user && $chapter && $book->status === ContentStatus::Yayinda && ! $reviewMode) {
             $readingListItem = $user->readingListItems()->firstOrCreate([
                 'readable_type' => Book::class,
                 'readable_id' => $book->id,
@@ -120,9 +126,9 @@ class BookController extends Controller
 
         $contents = $outline->contents;
         // Faz H3: okurun bu kitaptaki alıntı / not / fosforları metinde gösterilsin.
-        $marks = $user?->readingMarksFor($book);
+        $marks = $reviewMode ? null : $user?->readingMarksFor($book);
 
-        return view('books.read', compact('book', 'chapters', 'chapter', 'sections', 'readingListItem', 'contents', 'marks'));
+        return view('books.read', compact('book', 'chapters', 'chapter', 'sections', 'readingListItem', 'contents', 'marks', 'reviewMode'));
     }
 
     /**
@@ -142,8 +148,8 @@ class BookController extends Controller
         ]);
         abort_unless($book->chapters()->where('order', $data['bolum'])->exists(), 422);
 
-        // Yazarın kendi taslağını önizlemesi kaydedilmez (bkz. read()).
-        if ($book->status !== ContentStatus::Yayinda) {
+        // Yazarın kendi taslağını önizlemesi ve inceleme okuması (Faz I2) kaydedilmez (bkz. read()).
+        if ($book->status !== ContentStatus::Yayinda || ! $book->isReadableAsReader($user)) {
             return response()->noContent();
         }
 

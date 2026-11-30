@@ -183,7 +183,7 @@ class TaslaklarimTest extends TestCase
         $this->actingAs($author)->get(route('panel.yayinlarim.kitap.detay', $book))
             ->assertOk()
             ->assertSee('Yayın Süreci')
-            ->assertSee('Onaya gönderildi')
+            ->assertSee('Yayınevine gönderildi') // Faz I2: kitapta "Yayınevine Gönder"
             ->assertSee('Kabul edildi')
             ->assertSee('gün')
             ->assertSee('kaldı');

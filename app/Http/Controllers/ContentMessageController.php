@@ -43,9 +43,13 @@ class ContentMessageController extends Controller
 
         $item->load(['messages.user', 'reviews.reviewer']);
 
-        // Mesajlar ve inceleme kayıtları tek zaman çizelgesinde.
+        // Mesajlar ve inceleme kayıtları tek zaman çizelgesinde. Süper Admin'in iç adımları (sorumlu
+        // ataması, yayın planı, geri gönderme — Faz I2) yalnız yönetim tarafında görünür.
+        $reviews = auth()->user()->hasRole('super_admin')
+            ? $item->reviews
+            : $item->reviews->whereNotIn('action', \App\Support\EditorialWorkflow::INTERNAL_ACTIONS);
         $timeline = $item->messages->map(fn ($message) => ['type' => 'message', 'at' => $message->created_at, 'model' => $message])
-            ->concat($item->reviews->map(fn ($review) => ['type' => 'review', 'at' => $review->created_at, 'model' => $review]))
+            ->concat($reviews->map(fn ($review) => ['type' => 'review', 'at' => $review->created_at, 'model' => $review]))
             ->sortBy(fn ($entry) => [$entry['at']->timestamp, $entry['type'] === 'review' ? 0 : 1])
             ->values();
 

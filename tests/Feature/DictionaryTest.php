@@ -296,7 +296,7 @@ class DictionaryTest extends TestCase
 
         $this->actingAs($admin)->get(route('panel.adminpanel.kitaplar.index', ['tur' => 'sozluk']))
             ->assertOk()->assertSee('Hukuk Sözlüğü')->assertDontSee('Bir Roman')->assertSee('Yeni Sözlük');
-        $this->actingAs($admin)->get(route('panel.adminpanel.kitaplar.index'))
+        $this->actingAs($admin)->get(route('panel.adminpanel.kitaplar.index', ['sekme' => 'taslak'])) // Faz I2: taslaklar ayrı sekmede
             ->assertOk()->assertSee('Bir Roman')->assertDontSee('Hukuk Sözlüğü');
     }
 }

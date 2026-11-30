@@ -93,6 +93,17 @@ class AuditLog
     }
 
     /**
+     * Editoryal akış adımı (Faz I2): sorumlu atama, yayın planı, nihai onaya gönderme, geri
+     * gönderme, sorumlunun revizyon istemesi, yayın onayı, yazarın yayınevine göndermesi.
+     *
+     * @param  array<string, mixed>  $properties
+     */
+    public static function editorial(Model $subject, string $event, string $description, ?User $by, array $properties = []): void
+    {
+        self::record(self::LOG_PUBLICATION, $event, $description, $subject, $by, $properties);
+    }
+
+    /**
      * @param  array<string, mixed>  $properties
      */
     public static function record(string $log, string $event, string $description, ?Model $subject = null, ?Model $causer = null, array $properties = []): void

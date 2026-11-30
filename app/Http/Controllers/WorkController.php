@@ -151,7 +151,12 @@ class WorkController extends Controller
         $type = $work instanceof Book ? 'kitap' : 'makale';
 
         $data = $request->validate($this->infoRules($type, $work), $this->infoMessages());
-        $work->update($this->infoAttributes($data, $type));
+        $attributes = $this->infoAttributes($data, $type);
+        // Faz I2: Süper Admin yayın planını girdiyse yayın tarihi onun — yazarın önerisi ezmesin.
+        if ($work instanceof Book && $work->publication_planned_at) {
+            unset($attributes['scheduled_publish_at']);
+        }
+        $work->update($attributes);
         $work->categories()->sync($data['categories'] ?? []);
 
         return $request->boolean('devam')

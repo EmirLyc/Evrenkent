@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ContentStatus;
+use App\Enums\ReviewStage;
 use App\Models\Article;
 use App\Models\Book;
 use App\Models\MagazineIssue;
@@ -38,7 +39,12 @@ class ContentApprovalController extends Controller
     {
         $tab = $request->query('tur', 'kitaplar');
 
-        $books = Book::whereIn('status', self::ACTIONABLE_STATUSES)->with('author')->latest('updated_at')->get();
+        // Faz I2: kitapta "İncelemede" = sorumlunun editoryal süreci; Süper Admin'i ancak nihai onaya
+        // gönderildiğinde bekler (sürecin kendisi Kitaplar › Hazırlık Aşamasındaki Kitaplar'da).
+        $books = Book::query()
+            ->where(fn ($q) => $q->whereIn('status', [ContentStatus::Gonderildi, ContentStatus::Onaylandi])
+                ->orWhere(fn ($w) => $w->where('status', ContentStatus::Incelemede)->where('review_stage', ReviewStage::NihaiOnayda)))
+            ->with('author')->latest('updated_at')->get();
         $issues = MagazineIssue::whereIn('status', self::ACTIONABLE_STATUSES)->with('editor')->latest('updated_at')->get();
         $articles = Article::whereIn('status', self::ACTIONABLE_STATUSES)->with(['author', 'magazineIssue'])->latest('updated_at')->get();
 

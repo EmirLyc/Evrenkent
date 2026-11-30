@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ContentStatus;
 use App\Models\Article;
 use App\Models\Book;
+use App\Support\EditorialWorkflow;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -247,15 +248,11 @@ class PublicationController extends Controller
     {
         $this->authorize('submit', $book);
 
-        $book->update(['status' => ContentStatus::Gonderildi]);
+        // Faz I2: "Yayınevine Gönder" — Süper Admin'in ilk değerlendirmesine; revizyondan dönen
+        // ve sorumlusu olan kitap doğrudan aynı sorumluya (EditorialWorkflow).
+        EditorialWorkflow::submitByAuthor($book, auth()->user());
 
-        $book->reviews()->create([
-            'reviewer_id' => auth()->id(),
-            'action' => 'gonderildi',
-            'note' => 'Yazar tarafından Süper Admin onayına gönderildi.',
-        ]);
-
-        return back()->with('status', 'Kitap onaya gönderildi.');
+        return back()->with('status', 'Kitap yayınevine gönderildi.');
     }
 
     public function submitArticle(Article $article): RedirectResponse

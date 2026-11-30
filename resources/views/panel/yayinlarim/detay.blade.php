@@ -7,7 +7,8 @@
         $isBook = $item instanceof \App\Models\Book;
         $status = $item->status;
         $S = \App\Enums\ContentStatus::class;
-        $reviews = $item->reviews->sortBy('id')->values();
+        // Süper Admin'in iç adımları (sorumlu ataması, yayın planı, nihai onaydan geri gönderme — Faz I2) yazara gösterilmez.
+        $reviews = $item->reviews->whereNotIn('action', \App\Support\EditorialWorkflow::INTERNAL_ACTIONS)->sortBy('id')->values();
         $has = fn (string $action) => $reviews->contains('action', $action);
         $decision = $reviews->whereIn('action', ['onaylandi', 'revizyon_istendi', 'reddedildi'])->last();
         $issueLive = ! $isBook && $item->magazineIssue?->status === $S::Yayinda;
@@ -15,8 +16,12 @@
         // Yayın süreci ("Yayın Sürecini Takip Et"): tamamlanan / sıradaki adımlar.
         $steps = [
             ['Taslak oluşturuldu', $item->created_at, true, null],
-            ['Onaya gönderildi', $reviews->where('action', 'gonderildi')->last()?->created_at, $has('gonderildi'), null],
+            [$isBook ? 'Yayınevine gönderildi' : 'Onaya gönderildi', $reviews->where('action', 'gonderildi')->last()?->created_at, $has('gonderildi'), null],
         ];
+        if ($isBook) {
+            // Faz I2: editoryal inceleme (yayın işleri sorumlusu) — nihai onaya gönderilince tamam.
+            $steps[] = ['Editoryal inceleme', $reviews->where('action', 'nihai_onaya_gonderildi')->last()?->created_at, $has('nihai_onaya_gonderildi') || in_array($status, [$S::Onaylandi, $S::Yayinda], true), null];
+        }
         if (! $isBook) {
             $steps[] = ['Dergi editörü incelemesi', $reviews->where('action', 'incelemede')->last()?->created_at, $has('incelemede') || in_array($status, [$S::Onaylandi, $S::Yayinda], true), null];
         }
@@ -87,7 +92,7 @@
                 @can('submit', $item)
                     <form method="POST" action="{{ $isBook ? route('panel.yayinlarim.kitap.gonder', $item) : route('panel.yayinlarim.makale.gonder', $item) }}">
                         @csrf
-                        <button type="submit" class="btn-brand btn-sm"><x-heroicon-o-paper-airplane class="w-4 h-4" /> Onaya Gönder</button>
+                        <button type="submit" class="btn-brand btn-sm"><x-heroicon-o-paper-airplane class="w-4 h-4" /> {{ $isBook ? 'Yayınevine Gönder' : 'Onaya Gönder' }}</button>
                     </form>
                 @endcan
                 <a href="{{ $isBook ? ($status === $S::Yayinda ? route('kitaplar.show', $item) : route('kitaplar.oku', $item)) : route('makaleler.show', $item) }}" class="btn-outline btn-sm"><x-heroicon-o-eye class="w-4 h-4" /> {{ $status === $S::Yayinda ? 'Görüntüle' : 'Önizle' }}</a>

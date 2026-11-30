@@ -114,13 +114,24 @@
         {{ $isDictionary ? 'Sözlüğün' : 'Kitabın' }} satış fiyatı, onay aşamasında Süper Admin tarafından belirlenir.
     </p>
 
-    {{-- Kitap: yazarın önerdiği yayın tarihi (Süper Admin onaylarken görür) --}}
+    {{-- Kitap: yazarın önerdiği yayın tarihi (Süper Admin onaylarken görür). Süper Admin yayın planını
+         girdiyse (Faz I2) tarih artık onun — yazar yalnız görür. --}}
+    @if ($work instanceof \App\Models\Book && $work->publication_planned_at)
+        <div class="border-t border-slate-100 pt-5" data-planned-date>
+            <div class="block text-sm font-medium text-slate-700 mb-1">Yayın tarihi</div>
+            <p class="text-sm text-slate-600">
+                {{ $work->scheduled_publish_at ? $work->scheduled_publish_at->translatedFormat('j F Y') : 'Henüz belirlenmedi' }}
+                <span class="text-slate-400">— yayınevinin yayın planında belirlendi.</span>
+            </p>
+        </div>
+    @else
     <div x-show="type !== 'makale'" x-cloak class="border-t border-slate-100 pt-5">
         <label for="scheduled_publish_at" class="block text-sm font-medium text-slate-700 mb-1">Önerilen yayın tarihi <span class="font-normal text-slate-400">(isteğe bağlı)</span></label>
         <input id="scheduled_publish_at" name="scheduled_publish_at" type="datetime-local" :disabled="type === 'makale'" value="{{ old('scheduled_publish_at', $work instanceof \App\Models\Book ? $work->scheduled_publish_at?->format('Y-m-d\TH:i') : null) }}" class="{{ $input }} sm:max-w-xs">
         <p class="text-xs text-slate-400 mt-1">Kesin tarihi Süper Admin onay sırasında belirler.</p>
         @error('scheduled_publish_at') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
     </div>
+    @endif
 
     @unless ($work)
         <div class="border-t border-slate-100 pt-5">

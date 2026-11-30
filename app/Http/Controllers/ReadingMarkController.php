@@ -44,7 +44,8 @@ class ReadingMarkController extends Controller
         $user = $request->user();
         $type = NoteType::from($data['type']);
         $work = $data['noteable_type']::find($data['noteable_id']);
-        $readable = $work instanceof Book ? $work->isReadableBy($user) : $work?->isVisibleTo($user);
+        // Okur işareti yalnız okur erişimiyle — inceleme okuması (Faz I2) kişisel işaret biriktirmez.
+        $readable = $work instanceof Book ? $work->isReadableAsReader($user) : $work?->isVisibleTo($user);
 
         abort_unless($readable, 403);
 

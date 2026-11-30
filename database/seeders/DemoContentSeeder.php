@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\ContentStatus;
 use App\Enums\NoteType;
 use App\Enums\ReadingStatus;
+use App\Enums\ReviewStage;
 use App\Models\Article;
 use App\Models\Book;
 use App\Models\Category;
@@ -427,7 +428,107 @@ class DemoContentSeeder extends Seeder
         // Dolu içerikli kitaplar ve dergiler + okurun bu eserlerdeki işaretleri, defterleri (2026-09-29).
         $this->call(LibraryDemoSeeder::class);
 
+        // Yeni yayın akışı (Faz I2): iki sorumluya farklı aşamalarda kitaplar.
+        $this->seedEditorialWorkflow($author1, $author2, $admin, $categories, $bookModels);
+
         $this->command?->info('Demo içerik oluşturuldu: '.count($categories).' kategori, '.count($books).' kitap, '.count($issues).' dergi sayısı, '.count($articles).' makale.');
+    }
+
+    /**
+     * Faz I2 demo: Süper Admin'in Kitaplar sayfası (3 başlık, aşamalar, sorumlular, tarihler) ve
+     * sorumluların İnceleme Kuyruğu / Sorumlu Olduğum Eserler sayfaları dolu görünsün. İdempotent:
+     * kitaplar slug'la firstOrCreate; atama ve geçmiş yalnız kitabın henüz sorumlusu yokken yazılır
+     * (tekrar çalıştırmak atamaları ve tarihleri değiştirmez).
+     *
+     * @param  \Illuminate\Support\Collection<string, Category>  $categories
+     * @param  array<string, Book>  $bookModels
+     */
+    private function seedEditorialWorkflow(User $author1, User $author2, ?User $admin, $categories, array $bookModels): void
+    {
+        $selin = User::where('email', 'sorumlu@evrenkent.test')->first();
+        $kerem = User::where('email', 'sorumlu2@evrenkent.test')->first();
+
+        if (! $selin || ! $kerem) {
+            return;
+        }
+
+        $day = fn (int $offset) => now()->startOfDay()->addDays($offset);
+
+        // [başlık, alt başlık, yazar, kategori, durum, aşama, sorumlu, atanalı kaç gün, inceleme, hazır, yayın, son olay]
+        $works = [
+            ['Karanlık Madde ve İnsan', 'Evreni anlamak, kendimizi anlamaktır', $author2, 'Bilim Kurgu', ContentStatus::Incelemede, ReviewStage::EditoryalSurec, $selin, 2, 12, 30, 95, 'atandi'],
+            ['İklim, Ekonomi ve Gelecek', 'Sürdürülebilir bir dünya mümkün mü?', $author2, 'Deneme', ContentStatus::Incelemede, ReviewStage::YenidenInceleme, $selin, 20, 3, 18, 80, 'yeniden'],
+            ['Zihin ve Evren', 'Bilinç, fizik ve anlam üzerine denemeler', $author1, 'Deneme', ContentStatus::RevizyonIstendi, ReviewStage::Revizyonda, $selin, 15, 6, 25, 88, 'revizyon'],
+            ['Yapay Zekâ ve Toplum', 'Fırsatlar, riskler ve gelecek', $author1, 'Bilim Kurgu', ContentStatus::Onaylandi, ReviewStage::YayinaHazir, $selin, 40, -20, -5, 45, 'onay'],
+            ['Doğu Akdeniz\'in Jeopolitiği', 'Bölgesel güç dengeleri üzerine', $author2, 'Tarih', ContentStatus::Incelemede, ReviewStage::EditoryalSurec, $kerem, 9, -2, 16, 70, 'atandi'],
+            ['Felsefede Özgürlük', 'Antik Çağ\'dan günümüze', $author1, 'Deneme', ContentStatus::Incelemede, ReviewStage::NihaiOnayda, $kerem, 25, -6, 10, 75, 'nihai'],
+            ['Medeniyet ve İnanç', 'Tarihsel bir değerlendirme', $author2, 'Tarih', ContentStatus::Incelemede, ReviewStage::EditoryalSurec, $kerem, 1, 14, 35, 110, 'atandi'],
+        ];
+
+        foreach ($works as [$title, $subtitle, $author, $category, $status, $stage, $assignee, $assignedAgo, $reviewDue, $readyDue, $publishIn, $event]) {
+            $book = Book::firstOrCreate(
+                ['slug' => Str::slug($title)],
+                [
+                    'author_id' => $author->id,
+                    'title' => $title,
+                    'subtitle' => $subtitle,
+                    'description' => fake()->paragraphs(3, true),
+                    'price' => 0,
+                    'status' => ContentStatus::Taslak,
+                ]
+            );
+            $book->categories()->syncWithoutDetaching([$categories[$category]->id]);
+
+            foreach ([['Giriş', 5], ['Birinci Bölüm', 7], ['İkinci Bölüm', 7]] as $i => [$chapterTitle, $paragraphs]) {
+                Chapter::firstOrCreate(
+                    ['book_id' => $book->id, 'order' => $i + 1],
+                    ['title' => $chapterTitle, 'content' => collect(fake()->paragraphs($paragraphs))->map(fn ($p) => "<p>{$p}</p>")->implode('')]
+                );
+            }
+
+            if ($book->assignee_id !== null) {
+                continue;
+            }
+
+            $assignedAt = now()->subDays($assignedAgo)->setTime(10, 15);
+            $book->reviews()->forceCreate(['reviewer_id' => $author->id, 'action' => 'gonderildi', 'note' => 'Yazar tarafından yayınevine gönderildi.', 'created_at' => $assignedAt->copy()->subDays(2), 'updated_at' => $assignedAt->copy()->subDays(2)]);
+            $book->editorialAssignments()->create(['user_id' => $assignee->id, 'assigned_by' => $admin?->id, 'assigned_at' => $assignedAt]);
+            $book->reviews()->forceCreate(['reviewer_id' => $admin?->id, 'action' => 'atandi', 'note' => 'Sorumlu: '.$assignee->name, 'created_at' => $assignedAt, 'updated_at' => $assignedAt]);
+
+            $later = $assignedAt->copy()->addDays(max(1, intdiv($assignedAgo, 2)));
+            $followUps = match ($event) {
+                'revizyon' => [[$assignee, 'revizyon_istendi', 'Üçüncü bölümdeki kaynaklandırmayı tamamlayın; şekil açıklamalarını genişletin.']],
+                'yeniden' => [[$assignee, 'revizyon_istendi', 'Ek tabloların kaynaklarını ekleyin.'], [$author, 'gonderildi', 'Yazar düzeltip yeniden gönderdi; sorumluya döndü.']],
+                'nihai' => [[$assignee, 'nihai_onaya_gonderildi', 'Tüm düzeltmeler yapıldı, gömülü belgeler test edildi.']],
+                'onay' => [[$assignee, 'nihai_onaya_gonderildi', null], [$admin, 'onaylandi', 'Yayın tarihi: '.$day($publishIn)->format('d.m.Y H:i')]],
+                default => [],
+            };
+            foreach ($followUps as $i => [$by, $action, $note]) {
+                $at = $later->copy()->addHours($i * 26);
+                $book->reviews()->forceCreate(['reviewer_id' => $by?->id, 'action' => $action, 'note' => $note, 'created_at' => $at, 'updated_at' => $at]);
+            }
+
+            $book->forceFill([
+                'status' => $status,
+                'review_stage' => $stage,
+                'assignee_id' => $assignee->id,
+                'assigned_at' => $assignedAt,
+                'editorial_review_due_at' => $day($reviewDue),
+                'ready_due_at' => $day($readyDue),
+                'scheduled_publish_at' => $day($publishIn),
+                'publication_planned_at' => $assignedAt,
+                'price' => $status === ContentStatus::Onaylandi ? 185 : 0,
+            ])->save();
+        }
+
+        // Yayınlanmış bir eser (Sorumlu Olduğum Eserler › Yayınlanmış) ve atanmamış ilk değerlendirmeler
+        // (Zamanın İzinde, Uzak Diyarlar — yukarıda "Gönderildi") Süper Admin'in listesinde kalır.
+        $published = $bookModels['Yıldızların Altında'] ?? null;
+        if ($published && $published->assignee_id === null) {
+            $at = ($published->published_at ?? now())->copy()->subDays(30);
+            $published->editorialAssignments()->create(['user_id' => $selin->id, 'assigned_by' => $admin?->id, 'assigned_at' => $at]);
+            $published->forceFill(['assignee_id' => $selin->id, 'assigned_at' => $at])->saveQuietly();
+        }
     }
 
     /**
