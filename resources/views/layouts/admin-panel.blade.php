@@ -1,3 +1,18 @@
+{{--
+    İki yönetim paneli bu kabuğu paylaşır (12.10.2026 revizesi, Faz I1):
+    - Süper Admin (varsayılan): @extends('layouts.admin-panel')
+    - Yayın İşleri Sorumlusu:   @extends('layouts.admin-panel', ['panel' => 'yayin-isleri'])
+    Fark yalnız logo altı yazı, ana sayfa linki, arama ipucu, zarf ikonunun hedefi ve sidebar menüsü.
+--}}
+@php
+    $isEditorialPanel = ($panel ?? null) === 'yayin-isleri';
+    $panelHome = $isEditorialPanel ? route('panel.yayinisleri.index') : route('panel.adminpanel.index');
+    $panelName = $isEditorialPanel ? 'Yayın İşleri Paneli' : 'Süper Admin Paneli';
+    $panelInbox = $isEditorialPanel ? route('panel.yayinisleri.yazismalar') : route('panel.adminpanel.placeholder', 'yazismalar');
+    $searchHint = $isEditorialPanel ? 'Eser adı, yazar veya anahtar kelime ile ara…' : 'Kitap, yazar, dergi veya kullanıcı ara…';
+    $me = auth()->user();
+    $initials = mb_strtoupper(collect(explode(' ', $me->name))->filter()->take(2)->map(fn ($p) => mb_substr($p, 0, 1))->implode(''));
+@endphp
 <!DOCTYPE html>
 <html lang="tr">
     <head>
@@ -5,7 +20,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'Evrenkent') }} — Süper Admin Paneli — @yield('title', 'Ana Sayfa')</title>
+        <title>{{ config('app.name', 'Evrenkent') }} — {{ $panelName }} — @yield('title', 'Ana Sayfa')</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=fraunces:500,600,600i|figtree:400,500,600&display=swap" rel="stylesheet" />
@@ -39,7 +54,7 @@
                             <x-heroicon-o-bars-3 class="w-6 h-6" />
                         </button>
 
-                        <a href="{{ route('panel.adminpanel.index') }}" class="flex items-center gap-2.5 min-w-0 group">
+                        <a href="{{ $panelHome }}" class="flex items-center gap-2.5 min-w-0 group">
                             <span class="flex items-center justify-center w-8 h-8 rounded-full shrink-0 transition-colors duration-200"
                                 :class="$store.ui.sidebarOpen ? 'bg-white text-slate-900' : 'bg-navy text-white'">
                                 <x-heroicon-o-book-open class="w-4 h-4" />
@@ -48,18 +63,18 @@
                                 :class="$store.ui.sidebarOpen ? 'text-white' : 'text-slate-900'">
                                 Evrenkent
                                 <span class="block text-[10px] font-sans font-medium tracking-widest uppercase leading-none transition-colors duration-200"
-                                    :class="$store.ui.sidebarOpen ? 'text-slate-400' : 'text-slate-500'">Süper Admin Paneli</span>
+                                    :class="$store.ui.sidebarOpen ? 'text-slate-400' : 'text-slate-500'">{{ $panelName }}</span>
                             </span>
                         </a>
                     </div>
 
-                    <div class="flex-1 min-w-0 grid grid-cols-[auto_1fr_auto] items-center gap-6 px-6">
-                        <div class="flex items-center gap-4 shrink-0">
+                    <div class="flex-1 min-w-0 grid grid-cols-[auto_1fr_auto] items-center gap-3 sm:gap-6 px-4 sm:px-6">
+                        <div class="flex items-center gap-3 sm:gap-4 shrink-0">
                             <button type="button" title="Menü" @click="$store.ui.sidebarOpen = !$store.ui.sidebarOpen" class="lg:hidden text-slate-500 hover:text-slate-900 transition-colors">
                                 <x-heroicon-o-bars-3 class="w-6 h-6" />
                             </button>
 
-                            <a href="{{ route('panel.adminpanel.index') }}" class="flex items-center gap-2.5 group lg:hidden">
+                            <a href="{{ $panelHome }}" class="flex items-center gap-2.5 group lg:hidden">
                                 <span class="flex items-center justify-center w-8 h-8 rounded-full bg-navy text-white">
                                     <x-heroicon-o-book-open class="w-4 h-4" />
                                 </span>
@@ -72,7 +87,7 @@
                         <div class="hidden sm:block w-full max-w-md mx-auto">
                             <form method="GET" action="{{ route('arama') }}" class="relative">
                                 <x-heroicon-o-magnifying-glass class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                                <input x-ref="adminSearch" type="text" name="q" value="{{ request('q') }}" placeholder="Ara…" class="w-full rounded-lg border border-slate-200 bg-white pl-9 pr-14 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-slate-400">
+                                <input x-ref="adminSearch" type="text" name="q" value="{{ request('q') }}" placeholder="{{ $searchHint }}" class="w-full rounded-lg border border-slate-200 bg-white pl-9 pr-14 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-slate-400">
                                 <span class="hidden md:inline absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 border border-slate-200 rounded px-1.5 py-0.5">Ctrl+K</span>
                             </form>
                         </div>
@@ -84,19 +99,26 @@
 
                             <x-notifications-bell />
 
+                            {{-- Zarf: mockup 2.0 — yazışmalar (henüz gelen kutusu yok, Faz I4). --}}
+                            <a href="{{ $panelInbox }}" title="Yazışmalar" class="inline-flex items-center text-slate-500 hover:text-slate-900 transition-colors">
+                                <x-heroicon-o-envelope class="w-5 h-5" />
+                            </a>
+
                             <div class="relative inline-flex items-center" x-data="{ open: false }" @click.outside="open = false">
                                 <button type="button" @click="open = !open" class="flex items-center gap-2.5 text-left">
-                                    <span class="flex items-center justify-center w-8 h-8 rounded-full bg-navy text-white text-sm font-medium">
-                                        {{ mb_substr(auth()->user()->name, 0, 1) }}
+                                    <span class="flex items-center justify-center w-8 h-8 rounded-full bg-navy text-white text-xs font-medium shrink-0">
+                                        {{ $initials }}
                                     </span>
-                                    <span class="hidden md:block leading-tight">
-                                        <span class="block text-sm font-medium text-slate-900">{{ auth()->user()->name }}</span>
-                                        <span class="block text-xs text-slate-500">Evrenkent Platformu</span>
+                                    <span class="hidden md:block leading-tight max-w-[12rem]">
+                                        <span class="block text-sm font-medium text-slate-900 truncate">{{ $me->name }}</span>
+                                        <span class="block text-xs text-slate-500 truncate">{{ $me->primaryRoleLabel() }}</span>
                                     </span>
+                                    <x-heroicon-o-chevron-down class="hidden md:block w-4 h-4 text-slate-400" />
                                 </button>
 
                                 <div x-show="open" x-cloak x-transition.origin.top.right class="absolute right-0 top-full mt-3 w-48 card py-1 z-30">
-                                    <a href="{{ route('profile.edit') }}" class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Ayarlar</a>
+                                    <a href="{{ route('profile.edit') }}" class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Hesabım</a>
+                                    <a href="{{ route('home') }}" class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Siteye Dön</a>
                                     <form method="POST" action="{{ route('logout') }}">
                                         @csrf
                                         <button type="submit" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50">Çıkış Yap</button>
@@ -125,12 +147,16 @@
                     class="sidebar-scroll fixed top-16 bottom-0 left-0 z-40 w-72 shadow-xl bg-navy transition-transform duration-200 overflow-x-hidden overflow-y-auto lg:shadow-none lg:z-auto lg:static lg:sticky lg:bottom-auto lg:h-[calc(100vh-4rem)] lg:self-start lg:shrink-0 lg:transition-[width]"
                 >
                     <div class="w-72 py-5">
-                        <x-admin-nav />
+                        @if ($isEditorialPanel)
+                            <x-editorial-nav />
+                        @else
+                            <x-admin-nav />
+                        @endif
                     </div>
                 </aside>
 
                 <div class="flex-1 min-w-0 flex flex-col">
-                    <main class="flex-1 max-w-7xl mx-auto px-6 py-8 w-full">
+                    <main class="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 w-full">
                         @if (session('status'))
                             <div class="mb-6 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-md px-4 py-2.5">
                                 {{ session('status') }}

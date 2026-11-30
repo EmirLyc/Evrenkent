@@ -59,6 +59,19 @@
     </div>
 @endif
 
+{{-- Yayın İşleri Sorumlusu ("Admin", 12.10.2026 revizesi) kendi paneline buradan geçer. --}}
+@if (auth()->user()?->isEditorialManager())
+    <div class="mb-7">
+        <div class="{{ $groupHeading }} text-brand-700">Yayın İşleri</div>
+        <div class="space-y-0.5">
+            <a href="{{ route('panel.yayinisleri.index') }}" class="{{ $navLinkBase }} {{ $navLinkInactive }}">
+                @svg('heroicon-o-clipboard-document-list', 'w-4 h-4 shrink-0')
+                <span class="ml-2.5 truncate">Yayın İşleri Paneli</span>
+            </a>
+        </div>
+    </div>
+@endif
+
 {{-- Dergi Editörü de Yayın Yönetimi'ni görür (rol PDF'i: "Yazar'ın paneline ek olarak" Dergi Yönetimi). --}}
 @if (auth()->user()?->canAuthor())
     <div class="mb-7">

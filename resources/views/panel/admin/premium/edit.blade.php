@@ -3,6 +3,8 @@
 @section('title', 'Premium Sistemi')
 
 @section('content')
+    <x-admin-subnav group="platform-ayarlari" />
+
     <div class="mb-6">
         <h1 class="font-serif text-xl font-semibold text-slate-900">Premium Sistemi</h1>
         <p class="text-sm text-slate-500 mt-1">Plan fiyatları, premium indirim oranı ve ücretsiz hesabın çalışma alanı sınırları. Değişiklikler hemen Abonelik sayfasına ve fiyatlara yansır.</p>

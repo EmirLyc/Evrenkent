@@ -38,6 +38,7 @@ Seed ve demo verisiyle gelir, şifreleri `password` (sadece geliştirme için):
 | Rol | E-posta |
 | --- | --- |
 | Süper Admin | `admin@evrenkent.test` |
+| Yayın İşleri Sorumlusu ("Admin") | `sorumlu@evrenkent.test`, `sorumlu2@evrenkent.test` |
 | Dergi Editörü | `editor@evrenkent.test` |
 | Yazar | `author@evrenkent.test` |
 | Okur | `reader@evrenkent.test` |

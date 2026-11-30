@@ -33,6 +33,46 @@ class User extends Authenticatable
     public const AUTHOR_ROLES = ['yazar', 'dergi_editoru'];
 
     /**
+     * Yayın İşleri Sorumlusu (12.10.2026 yönetim revizesi; belgelerde kısaca "Admin"): Süper Admin'in
+     * atadığı eserleri inceler, yazarla yazışır, nihai onaya gönderir. Finans, kullanıcı ve platform
+     * yönetimine erişemez, yayımlayamaz.
+     */
+    public const ROLE_EDITORIAL = 'yayin_sorumlusu';
+
+    /** Rollerin ekranda görünen adları (sıra = yetki sırası, en yetkili önce). */
+    public const ROLE_LABELS = [
+        'super_admin' => 'Süper Admin',
+        self::ROLE_EDITORIAL => 'Yayın İşleri Sorumlusu',
+        'dergi_editoru' => 'Dergi Editörü',
+        'yazar' => 'Yazar',
+        'okur' => 'Okur',
+    ];
+
+    public static function roleLabel(string $role): string
+    {
+        return self::ROLE_LABELS[$role] ?? $role;
+    }
+
+    public function isEditorialManager(): bool
+    {
+        return $this->hasRole(self::ROLE_EDITORIAL);
+    }
+
+    /** Yönetim panellerinin üst barında adın altında görünen rol adı (en yetkili rol). */
+    public function primaryRoleLabel(): string
+    {
+        $names = $this->getRoleNames();
+
+        foreach (array_keys(self::ROLE_LABELS) as $role) {
+            if ($names->contains($role)) {
+                return self::ROLE_LABELS[$role];
+            }
+        }
+
+        return 'Okur';
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -285,21 +325,32 @@ class User extends Authenticatable
      * gelir (2026-09-30 müşteri isteği — panele doğrudan düşürülmek istenmiyor,
      * panel sidebar'da bir tık uzakta). Korumalı bir linke tıklayıp girişe
      * yönlenen kullanıcı yine redirect()->intended() ile o sayfaya döner.
+     *
+     * İstisna (12.10.2026, Faz I1): Yayın İşleri Sorumlusu'nun okur tarafında işi yok,
+     * tek işi kendi paneli — doğrudan oraya gelir. Süper Admin hâlâ anasayfaya gelir.
      */
     public function redirectPath(): string
     {
+        if ($this->isEditorialManager() && ! $this->hasRole('super_admin')) {
+            return $this->panelPath();
+        }
+
         return '/';
     }
 
     /**
      * Kullanıcının rolüne göre kendi paneli (eski /admin yer imleri buraya düşer).
-     * Süper Admin -> kendi dashboard'u, Dergi Editörü -> kendi dashboard'u,
-     * Yazar -> Taslaklarım, Okur -> Anasayfa.
+     * Süper Admin -> kendi dashboard'u, Yayın İşleri Sorumlusu -> kendi paneli,
+     * Dergi Editörü -> kendi dashboard'u, Yazar -> Taslaklarım, Okur -> Anasayfa.
      */
     public function panelPath(): string
     {
         if ($this->hasRole('super_admin')) {
             return '/panel/admin-panel';
+        }
+
+        if ($this->isEditorialManager()) {
+            return '/panel/yayin-isleri';
         }
 
         if ($this->hasRole('dergi_editoru')) {

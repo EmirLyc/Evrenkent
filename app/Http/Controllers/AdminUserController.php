@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\AuditLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -54,6 +55,10 @@ class AdminUserController extends Controller
             'super_admin' => [
                 'label' => 'Süper Admin',
                 'description' => 'Tüm içerikleri (Kitap/Dergi Sayısı/Makale) onaylar, reddeder, yayınlar. Kitap/Dergi/Kategori/Kullanıcı yönetimine tam erişimi var.',
+            ],
+            User::ROLE_EDITORIAL => [
+                'label' => User::roleLabel(User::ROLE_EDITORIAL),
+                'description' => 'Kısaca "Admin". Kendi Yayın İşleri panelinde, Süper Admin\'in kendisine atadığı eserleri inceler, yazarla yazışır, nihai onaya gönderir. Yayımlayamaz; finans, kullanıcı ve platform yönetimine erişemez, kimsenin rolünü değiştiremez. (Atama ve inceleme akışı yönetim revizesinin Faz I2\'sinde.)',
             ],
             'dergi_editoru' => [
                 'label' => 'Dergi Editörü',
@@ -108,6 +113,8 @@ class AdminUserController extends Controller
             'quota_overrides' => $this->quotaOverrides($data),
         ]);
         $user->syncRoles($data['roles'] ?? []);
+        AuditLog::record(AuditLog::LOG_ACCOUNT, 'hesap_olusturuldu', 'Hesap oluşturuldu', $user, $request->user());
+        AuditLog::roleChanged($user, [], $user->getRoleNames()->all(), $request->user());
 
         return redirect()->route('panel.adminpanel.kullanicilar.duzenle', $user)->with('status', 'Kullanıcı oluşturuldu.');
     }
@@ -138,7 +145,9 @@ class AdminUserController extends Controller
             'quota_overrides' => $this->quotaOverrides($data),
             ...(filled($data['password'] ?? null) ? ['password' => Hash::make($data['password'])] : []),
         ]);
+        $rolesBefore = $user->getRoleNames()->all();
         $user->syncRoles($data['roles'] ?? []);
+        AuditLog::roleChanged($user, $rolesBefore, $user->fresh()->getRoleNames()->all(), $request->user());
 
         return redirect()->route('panel.adminpanel.kullanicilar.duzenle', $user)->with('status', 'Kullanıcı güncellendi.');
     }
@@ -147,6 +156,10 @@ class AdminUserController extends Controller
     {
         $this->authorize('delete', $user);
 
+        AuditLog::record(AuditLog::LOG_ACCOUNT, 'hesap_silindi', 'Hesap silindi', $user, auth()->user(), [
+            'ad' => $user->name,
+            'email' => $user->email,
+        ]);
         $user->delete();
 
         return redirect()->route('panel.adminpanel.kullanicilar.index')->with('status', 'Kullanıcı silindi.');

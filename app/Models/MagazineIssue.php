@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ContentStatus;
+use App\Models\Concerns\LogsStatusChanges;
 use Database\Factories\MagazineIssueFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,8 @@ class MagazineIssue extends Model
 {
     /** @use HasFactory<MagazineIssueFactory> */
     use HasFactory;
+
+    use LogsStatusChanges;
 
     protected $fillable = [
         'magazine_id', 'editor_id', 'title', 'issue_number', 'cover_image', 'editor_note', 'status', 'publish_date',

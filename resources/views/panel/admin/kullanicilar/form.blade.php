@@ -47,7 +47,7 @@
                                 {{ collect(old('roles', $user?->roles->pluck('name') ?? []))->contains($role->name) ? 'checked' : '' }}
                                 class="rounded border-slate-300 text-slate-900 focus:ring-slate-500"
                             >
-                            {{ $role->name }}
+                            {{ \App\Models\User::roleLabel($role->name) }}
                         </label>
                     @endforeach
                 </div>

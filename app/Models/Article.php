@@ -6,6 +6,7 @@ use App\Enums\ContentStatus;
 use App\Models\Concerns\HasDocuments;
 use App\Models\Concerns\HasRichContent;
 use App\Models\Concerns\IsPublication;
+use App\Models\Concerns\LogsStatusChanges;
 use App\Support\WorkOutline;
 use Database\Factories\ArticleFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +26,7 @@ class Article extends Model
 
     use HasRichContent;
     use IsPublication;
+    use LogsStatusChanges;
 
     protected function contentDocuments(): Collection
     {

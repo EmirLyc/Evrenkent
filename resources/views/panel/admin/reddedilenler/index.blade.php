@@ -3,6 +3,8 @@
 @section('title', 'Reddedilenler')
 
 @section('content')
+    <x-admin-subnav :group="\App\Support\SuperAdminNav::section(request())" />
+
     {{-- 2026-09-27, karar A: kalıcı reddedilen tüm içerik (AdminRejectedController). --}}
     <div class="mb-6">
         <h1 class="font-serif text-xl font-semibold text-slate-900">Reddedilenler</h1>

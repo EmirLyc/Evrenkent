@@ -38,6 +38,19 @@ class DatabaseSeeder extends Seeder
         ]);
         $author->assignRole('yazar');
 
+        // Yayın İşleri Sorumlusu ("Admin", 12.10.2026 revizesi) — iki hesap: Süper Admin eserleri
+        // birden fazla sorumluya pay edebilsin diye.
+        foreach ([
+            ['Selin Arslan', 'sorumlu@evrenkent.test'],
+            ['Kerem Aydın', 'sorumlu2@evrenkent.test'],
+        ] as [$name, $email]) {
+            User::factory()->create([
+                'name' => $name,
+                'email' => $email,
+                'password' => bcrypt('password'),
+            ])->assignRole(User::ROLE_EDITORIAL);
+        }
+
         $reader = User::factory()->create([
             'name' => 'Okur',
             'email' => 'reader@evrenkent.test',

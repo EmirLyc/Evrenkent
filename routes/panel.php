@@ -27,6 +27,7 @@ use App\Http\Controllers\ReadingMarkController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\WorkController;
+use App\Http\Controllers\YayinIsleriController;
 use App\Models\Book;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -164,11 +165,25 @@ Route::middleware('auth')->prefix('panel')->as('panel.')->group(function () {
         Route::get('/yayin-takvimi', [DergiYonetimiController::class, 'yayinTakvimi'])->name('yayin-takvimi');
     });
 
+    // Yayın İşleri Sorumlusu ("Admin") paneli — 12.10.2026 yönetim revizesi, Faz I1 iskeleti.
+    // Yalnız bu rol: Süper Admin'in kendi paneli var (atama/takvim onun tarafında, Faz I2/I4).
+    // Finans / kullanıcı / platform sayfaları role:super_admin grubunda kalır — bu rol oraya giremez.
+    Route::middleware('role:'.User::ROLE_EDITORIAL)->prefix('yayin-isleri')->as('yayinisleri.')->group(function () {
+        Route::get('/', [YayinIsleriController::class, 'index'])->name('index');
+        Route::get('/inceleme-kuyrugu', [YayinIsleriController::class, 'incelemeKuyrugu'])->name('inceleme-kuyrugu');
+        Route::get('/eserlerim', [YayinIsleriController::class, 'eserlerim'])->name('eserlerim');
+        Route::get('/yazismalar', [YayinIsleriController::class, 'yazismalar'])->name('yazismalar');
+        Route::get('/takvim', [YayinIsleriController::class, 'takvim'])->name('takvim');
+        Route::get('/ayarlar', [YayinIsleriController::class, 'ayarlar'])->name('ayarlar');
+    });
+
     // Süper Admin paneli: tüm yönetim burada (Filament 2026-09-28'de kaldırıldı).
     // Altyapısı olmayan bölümler "yakında" sayfasına gider.
     Route::middleware('role:super_admin')->prefix('admin-panel')->as('adminpanel.')->group(function () {
         Route::get('/', [SuperAdminController::class, 'index'])->name('index');
         Route::get('/yakinda/{section}', [SuperAdminController::class, 'placeholder'])->name('placeholder');
+        // Faz I1: Platform Ayarları — şimdilik Premium Sistemi ve İndirimler'in çatısı (ana sayfa yönetimi Faz I7).
+        Route::get('/platform-ayarlari', [SuperAdminController::class, 'platformSettings'])->name('platform-ayarlari');
 
         // Kalıcı reddedilen içerik (2026-09-27, karar A) + yanlışlıkla reddedileni geri açma.
         Route::prefix('reddedilenler')->as('reddedilenler.')->group(function () {

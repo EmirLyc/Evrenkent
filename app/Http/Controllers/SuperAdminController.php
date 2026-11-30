@@ -9,6 +9,7 @@ use App\Models\ContentReview;
 use App\Models\MagazineIssue;
 use App\Models\Purchase;
 use App\Models\User;
+use App\Support\SuperAdminNav;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -92,6 +93,14 @@ class SuperAdminController extends Controller
      */
     public function placeholder(string $section): View
     {
+        // 12.10.2026 yönetim revizesi (Faz I1): yeni menünün henüz yapılmamış kalemleri.
+        if (array_key_exists($section, SuperAdminNav::UPCOMING)) {
+            [$title, $phase] = SuperAdminNav::UPCOMING[$section];
+
+            return view('panel.admin.placeholder', ['title' => $title, 'phase' => $phase]);
+        }
+
+        // Eski menünün "yakında" kalemleri — menüden kalktılar ama eski yer imleri 404 vermesin.
         $labels = [
             'sozlukler' => 'Sözlükler',
             'tum-yayinlar' => 'Tüm Yayınlar',
@@ -118,6 +127,15 @@ class SuperAdminController extends Controller
         return view('panel.admin.placeholder', [
             'title' => $labels[$section],
         ]);
+    }
+
+    /**
+     * Platform Ayarları (Faz I1): asıl içeriği — ana sayfa slaytları ve vitrin — Faz I7'de gelecek.
+     * Şimdilik eski "Premium Sistemi" ve "İndirimler" sayfalarının yeni menüdeki yeri.
+     */
+    public function platformSettings(): View
+    {
+        return view('panel.admin.platform-ayarlari');
     }
 
     /**

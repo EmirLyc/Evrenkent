@@ -3,6 +3,8 @@
 @section('title', 'İndirimler')
 
 @section('content')
+    <x-admin-subnav group="platform-ayarlari" />
+
     <div class="mb-6">
         <h1 class="font-serif text-xl font-semibold text-slate-900">İndirimler</h1>
         <p class="text-sm text-slate-500 mt-1">Toplu kampanya uygulayın, indirimdeki kitapları yönetin. Tek bir kitabın indirimi kitap düzenleme formundan da değiştirilebilir.</p>

@@ -16,8 +16,12 @@
     <div class="flex flex-wrap gap-2 mb-5">
         <a href="{{ route('panel.adminpanel.kullanicilar.index') }}" class="{{ $rol === '' ? 'pill-active' : 'pill-idle' }}">Tümü</a>
         @foreach ($roles as $role)
-            <a href="{{ route('panel.adminpanel.kullanicilar.index', ['rol' => $role->name]) }}" class="{{ $rol === $role->name ? 'pill-active' : 'pill-idle' }}">{{ $role->name }}</a>
+            <a href="{{ route('panel.adminpanel.kullanicilar.index', ['rol' => $role->name]) }}" class="{{ $rol === $role->name ? 'pill-active' : 'pill-idle' }}">{{ \App\Models\User::roleLabel($role->name) }}</a>
         @endforeach
+        {{-- Faz I1: eski menüdeki "Roller ve Yetkiler" kalemi yeni menüde yok — buradan erişilir. --}}
+        <a href="{{ route('panel.adminpanel.kullanicilar.roller') }}" class="pill-idle inline-flex items-center gap-1">
+            <x-heroicon-o-shield-check class="w-3.5 h-3.5" /> Roller ve Yetkiler
+        </a>
     </div>
 
     <form method="GET" class="flex flex-wrap gap-3 mb-5">
@@ -50,7 +54,7 @@
                             <td class="px-5 py-3 text-slate-500 whitespace-nowrap">{{ $user->email }}</td>
                             <td class="px-5 py-3 whitespace-nowrap">
                                 @forelse ($user->roles as $role)
-                                    <span class="pill-tag text-xs px-2 py-0.5">{{ $role->name }}</span>
+                                    <span class="pill-tag text-xs px-2 py-0.5">{{ \App\Models\User::roleLabel($role->name) }}</span>
                                 @empty
                                     <span class="text-slate-400">—</span>
                                 @endforelse

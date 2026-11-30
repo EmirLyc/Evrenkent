@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\AuditLog;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // İşlem kaydı: giriş / çıkış / başarısız giriş / kayıt / şifre sıfırlama (Faz I1).
+        AuditLog::listen();
     }
 }

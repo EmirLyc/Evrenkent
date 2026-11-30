@@ -3,6 +3,8 @@
 @section('title', 'İçerik Onayları')
 
 @section('content')
+    <x-admin-subnav :group="\App\Support\SuperAdminNav::section(request())" />
+
     <div class="mb-6">
         <h1 class="font-serif text-xl font-semibold text-slate-900">İçerik Onayları</h1>
         <p class="text-sm text-slate-500 mt-1">Onay bekleyen ve onaylanıp yayın bekleyen kitap/dergi sayısı/makaleler.</p>

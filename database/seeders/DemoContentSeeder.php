@@ -61,6 +61,19 @@ class DemoContentSeeder extends Seeder
             $editor->assignRole('dergi_editoru');
         }
 
+        // Yayın İşleri Sorumlusu demo hesapları (Faz I1) — Railway'deki dolu veritabanına bu seeder'ı
+        // tekrar çalıştırarak eklenir (DEPLOYMENT.md 8. adım). Rol migration'la gelir; yoksa da eklenir.
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => User::ROLE_EDITORIAL, 'guard_name' => 'web']);
+        foreach ([
+            ['sorumlu@evrenkent.test', 'Selin Arslan'],
+            ['sorumlu2@evrenkent.test', 'Kerem Aydın'],
+        ] as [$email, $name]) {
+            $sorumlu = User::firstOrCreate(['email' => $email], ['name' => $name, 'password' => bcrypt('password')]);
+            if (! $sorumlu->hasRole(User::ROLE_EDITORIAL)) {
+                $sorumlu->assignRole(User::ROLE_EDITORIAL);
+            }
+        }
+
         $admin = User::where('email', 'admin@evrenkent.test')->first();
         $reader = User::where('email', 'reader@evrenkent.test')->first();
 

@@ -3,6 +3,8 @@
 @section('title', 'Dergiler')
 
 @section('content')
+    <x-admin-subnav group="dergiler" />
+
     <div class="flex items-center justify-between gap-3 flex-wrap mb-6">
         <div>
             <h1 class="font-serif text-xl font-semibold text-slate-900">Dergiler</h1>

@@ -6,7 +6,7 @@
     <div class="mb-6">
         <h1 class="font-serif text-xl font-semibold text-slate-900">Roller ve Yetkiler</h1>
         <p class="text-sm text-slate-500 mt-1">
-            Evrenkent şu an 4 sabit rol üzerinden çalışıyor — dinamik izin/rol oluşturma
+            Evrenkent şu an 5 sabit rol üzerinden çalışıyor — dinamik izin/rol oluşturma
             altyapısı yok, bu yüzden burada uydurma bir "izin matrisi" göstermek yerine
             gerçek kullanıcı sayılarıyla birlikte her rolün gerçekten neye yetkisi olduğu
             özetleniyor. Bir kullanıcının rolünü değiştirmek için

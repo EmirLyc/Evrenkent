@@ -5,6 +5,10 @@
 @section('title', $isDictionary ? 'Sözlükler' : 'Kitaplar')
 
 @section('content')
+    @unless ($isDictionary)
+        <x-admin-subnav group="kitaplar" />
+    @endunless
+
     <div class="flex items-center justify-between gap-3 flex-wrap mb-6">
         <div>
             <h1 class="font-serif text-xl font-semibold text-slate-900">{{ $isDictionary ? 'Sözlükler' : 'Kitaplar' }}</h1>

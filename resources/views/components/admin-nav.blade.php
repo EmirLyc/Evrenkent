@@ -1,117 +1,99 @@
 {{--
-    Süper Admin sidebar'ı — mockup'ın (dosyalar/2.4-)...png) sol menü gruplamasıyla
-    birebir. Her kalem iki türden biri:
-    1) Kendi panelimizdeki gerçek bir liste/form (Kitaplar, Dergiler, Makaleler,
-       Kategoriler, Kullanıcılar, Premium Sistemi, İndirimler...).
-    2) Hiç altyapısı olmayan bir özellik (Gelir Merkezi, Sistem Ayarları
-       vb.) → tek bir generic "Yakında" sayfasına link (panel.adminpanel.placeholder),
-       sahte veri/işlevsellik üretilmiyor.
+    Süper Admin sidebar'ı — 12.10.2026 yönetim revizesi (Faz I1), "Süper Admin'e Dair" Word
+    menüsü + 2.0 görseli. Word listesi esas (görsellerde Yazışmalar / İletişim / Sistem Durumu
+    bazen eksik çizilmiş). Her kalem ya çalışan bir sayfaya ya da dürüst "yakında" sayfasına
+    gider (App\Support\SuperAdminNav::UPCOMING). Yeni menüde yeri olmayan eski sayfalar
+    kaldırılmadı, üst kalemlerinin sekmelerinde duruyor (x-admin-subnav):
+      Kitaplar → Onay Bekleyenler, Reddedilenler · Dergiler → Dergi Sayıları, Makaleler,
+      Onay Bekleyenler, Reddedilenler · Platform Ayarları → Premium Sistemi, İndirimler ·
+      Kullanıcılar → rol sekmeleri + Roller ve Yetkiler.
+    Renkler bilerek eski paletle (koyu lacivert + turuncu etkin); yeni tema Faz I9.
 --}}
 @php
-    $pendingTotal = \App\Models\Book::whereIn('status', [\App\Enums\ContentStatus::Gonderildi, \App\Enums\ContentStatus::Incelemede])->count()
-        + \App\Models\Article::whereIn('status', [\App\Enums\ContentStatus::Gonderildi, \App\Enums\ContentStatus::Incelemede])->count()
-        + \App\Models\MagazineIssue::whereIn('status', [\App\Enums\ContentStatus::Gonderildi, \App\Enums\ContentStatus::Incelemede])->count();
+    $pending = [\App\Enums\ContentStatus::Gonderildi, \App\Enums\ContentStatus::Incelemede];
+    $pendingBooks = \App\Models\Book::whereIn('status', $pending)->count();
+    $pendingMagazine = \App\Models\Article::whereIn('status', $pending)->count()
+        + \App\Models\MagazineIssue::whereIn('status', $pending)->count();
+
+    $section = \App\Support\SuperAdminNav::section(request());
+    $soon = fn (string $key) => route('panel.adminpanel.placeholder', $key);
 
     $groups = [
-        'Yayın Yönetimi' => [
-            ['label' => 'Kitaplar', 'icon' => 'book-open', 'href' => route('panel.adminpanel.kitaplar.index')],
-            ['label' => 'Dergiler', 'icon' => 'newspaper', 'href' => route('panel.adminpanel.dergiler.index')],
-            ['label' => 'Dergi Sayıları', 'icon' => 'document-duplicate', 'href' => route('panel.adminpanel.sayilar.index')],
-            ['label' => 'Makaleler', 'icon' => 'document-text', 'href' => route('panel.adminpanel.makaleler.index')],
-            ['label' => 'Sözlükler', 'icon' => 'language', 'href' => route('panel.adminpanel.kitaplar.index', ['tur' => 'sozluk'])],
-            ['label' => 'Tüm Yayınlar', 'icon' => 'rectangle-stack', 'href' => route('panel.adminpanel.placeholder', 'tum-yayinlar')],
-            ['label' => 'Onay Bekleyenler', 'icon' => 'clock', 'href' => route('panel.adminpanel.onaylar.index'), 'badge' => $pendingTotal],
-            // 2026-09-27, karar A: kalıcı reddedilen tüm içerik tek listede.
-            ['label' => 'Reddedilenler', 'icon' => 'no-symbol', 'href' => route('panel.adminpanel.reddedilenler.index')],
+        '' => [
+            ['genel-bakis', 'Genel Bakış', 'home', route('panel.adminpanel.index')],
+        ],
+        'Yayın İşleri Yönetimi' => [
+            ['kitaplar', 'Kitaplar', 'book-open', route('panel.adminpanel.kitaplar.index'), $pendingBooks],
+            ['dergiler', 'Dergiler', 'newspaper', route('panel.adminpanel.dergiler.index'), $pendingMagazine],
+            ['sozlukler', 'Sözlükler', 'language', route('panel.adminpanel.kitaplar.index', ['tur' => 'sozluk'])],
+            ['yayin-takvimi', 'Yayın Takvimi', 'calendar-days', $soon('yayin-takvimi')],
+            ['yazismalar', 'Yazışmalar', 'chat-bubble-left-right', $soon('yazismalar')],
+        ],
+        'Finans Yönetimi' => [
+            ['gelir-analizi', 'Gelir Analizi', 'chart-bar', $soon('gelir-analizi')],
+            ['hak-edisler', 'Hak Edişler ve Ödemeler', 'receipt-percent', $soon('hak-edisler')],
+            ['finansal-mutabakat', 'Finansal Mutabakat', 'scale', $soon('finansal-mutabakat')],
         ],
         'Kullanıcı Yönetimi' => [
-            ['label' => 'Kullanıcılar', 'icon' => 'users', 'href' => route('panel.adminpanel.kullanicilar.index')],
-            ['label' => 'Yazarlar', 'icon' => 'pencil-square', 'href' => route('panel.adminpanel.kullanicilar.index', ['rol' => 'yazar'])],
-            ['label' => 'Dergi Editörleri', 'icon' => 'identification', 'href' => route('panel.adminpanel.kullanicilar.index', ['rol' => 'dergi_editoru'])],
-            ['label' => 'Roller ve Yetkiler', 'icon' => 'shield-check', 'href' => route('panel.adminpanel.kullanicilar.roller')],
+            ['kullanicilar', 'Kullanıcılar', 'users', route('panel.adminpanel.kullanicilar.index')],
         ],
-        'İstatistikler' => [
-            ['label' => 'Satışlar', 'icon' => 'chart-bar', 'href' => route('panel.adminpanel.placeholder', 'istatistik-satislar')],
-            ['label' => 'Abonelikler', 'icon' => 'arrow-path', 'href' => route('panel.adminpanel.placeholder', 'istatistik-abonelikler')],
-            ['label' => 'Kitaplar', 'icon' => 'book-open', 'href' => route('panel.adminpanel.placeholder', 'istatistik-kitaplar')],
-            ['label' => 'Dergiler', 'icon' => 'newspaper', 'href' => route('panel.adminpanel.placeholder', 'istatistik-dergiler')],
-            ['label' => 'Sözlükler', 'icon' => 'language', 'href' => route('panel.adminpanel.placeholder', 'istatistik-sozlukler')],
-            ['label' => 'Yazarlar', 'icon' => 'pencil-square', 'href' => route('panel.adminpanel.placeholder', 'istatistik-yazarlar')],
+        'Platform Yönetimi' => [
+            ['kategoriler', 'Kategoriler', 'adjustments-horizontal', route('panel.adminpanel.kategoriler.index')],
+            ['platform-ayarlari', 'Platform Ayarları', 'cog-6-tooth', route('panel.adminpanel.platform-ayarlari')],
+            ['sistem-durumu', 'Sistem Durumu', 'signal', $soon('sistem-durumu')],
+            ['guvenlik-kayitlari', 'Güvenlik ve İşlem Kayıtları', 'shield-check', $soon('guvenlik-kayitlari')],
         ],
-        'Gelir Merkezi' => [
-            ['label' => 'Platform Geliri', 'icon' => 'banknotes', 'href' => route('panel.adminpanel.placeholder', 'platform-geliri')],
-            ['label' => 'Yazar Hakedişleri', 'icon' => 'gift', 'href' => route('panel.adminpanel.placeholder', 'yazar-hakedisleri')],
-            ['label' => 'Ödemeler', 'icon' => 'credit-card', 'href' => route('panel.adminpanel.placeholder', 'odemeler')],
-            ['label' => 'Faturalar', 'icon' => 'document-text', 'href' => route('panel.adminpanel.placeholder', 'faturalar')],
-        ],
-        'Platform' => [
-            ['label' => 'Ana Sayfa Yönetimi', 'icon' => 'home-modern', 'href' => route('panel.adminpanel.placeholder', 'ana-sayfa-yonetimi')],
-            ['label' => 'Kategoriler', 'icon' => 'tag', 'href' => route('panel.adminpanel.kategoriler.index')],
-            ['label' => 'Premium Sistemi', 'icon' => 'sparkles', 'href' => route('panel.adminpanel.premium.edit')],
-            ['label' => 'İndirimler', 'icon' => 'receipt-percent', 'href' => route('panel.adminpanel.indirimler.index')],
-            ['label' => 'Bildirimler', 'icon' => 'bell', 'href' => route('panel.adminpanel.placeholder', 'bildirimler-sistemi')],
-            ['label' => 'Sistem Ayarları', 'icon' => 'cog-6-tooth', 'href' => route('panel.adminpanel.placeholder', 'sistem-ayarlari')],
-        ],
-        'Denetim Merkezi' => [
-            ['label' => 'İşlem Geçmişi', 'icon' => 'clipboard-document-list', 'href' => route('panel.adminpanel.placeholder', 'islem-gecmisi')],
-            ['label' => 'Sistem Günlükleri', 'icon' => 'document-magnifying-glass', 'href' => route('panel.adminpanel.placeholder', 'sistem-gunlukleri')],
+        'Hesap ve Destek' => [
+            ['hesabim', 'Hesabım', 'user-circle', route('profile.edit')],
+            ['yardim', 'Yardım Merkezi', 'question-mark-circle', route('panel.yardim')],
+            ['iletisim', 'İletişim', 'envelope', route('panel.iletisim')],
         ],
     ];
 
-    // Mockup'ta (dosyalar/2.4-)...png) aktif kalem hem açık (beyaz) zeminli hem de solda
-    // ince turuncu bir vurgu çizgisiyle işaretleniyor, çizgi de sidebar'ın gerçek (padding'siz)
-    // kenarına yapışık duruyor — bkz. layouts/admin-panel.blade.php'deki py-5 sarmalayıcı ve
-    // panel-nav.blade.php'deki aynı desen. border-l-4 aktif olmayan satırlarda da (border-transparent)
-    // yer kapladığı için hiza kaymıyor, mr-5 sağ kenarda pay bırakıyor.
+    // Etkin kalem: sol turuncu çizgi + açık zemin (madde 36'daki tek etkin stil); çizgi sidebar'ın
+    // gerçek kenarına yapışık, mr-5 sağda pay bırakıyor.
     $navLinkBase = 'flex items-center justify-between gap-2 pl-3 pr-3 py-1.5 mr-5 rounded-r-lg text-sm border-l-4 transition-colors';
     $navLinkActive = 'border-brand-500 bg-brand-50 text-brand-800 font-medium';
     $navLinkInactive = 'border-transparent text-slate-300 hover:bg-slate-800';
     $groupHeading = 'text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5 pl-4';
 @endphp
 
-<div class="mb-7">
-    <div class="{{ $groupHeading }}">Gösterge Paneli</div>
-    <div class="space-y-0.5">
-        <a href="{{ route('panel.adminpanel.index') }}" class="{{ $navLinkBase }} {{ request()->routeIs('panel.adminpanel.index') ? $navLinkActive : $navLinkInactive }}">
-            <span class="flex items-center gap-2.5">
-                <x-heroicon-o-home class="w-4 h-4 shrink-0" />
-                Ana Sayfa
-            </span>
-        </a>
-    </div>
-</div>
-
-@foreach ($groups as $group => $links)
-    <div class="mb-7">
-        <div class="{{ $groupHeading }}">{{ $group }}</div>
-        <div class="space-y-0.5">
-            @foreach ($links as $link)
-                {{-- external: Turbo'nun SPA akışı dışındaki bir sayfa — data-turbo="false" tam sayfa yükler. --}}
-                {{-- request()->routeIs() değil fullUrlIs() kullanılıyor: aynı route birden fazla
-                     linkte farklı query string ile tekrar ediyor (ör. Kullanıcılar/Yazarlar/Dergi
-                     Editörleri hepsi panel.adminpanel.kullanicilar.index, sadece ?rol= değişiyor) —
-                     routeIs() bunların hepsini aynı anda aktif işaretler, fullUrlIs() tam URL'yi
-                     karşılaştırdığı için doğru olanı seçer. --}}
-                <a href="{{ $link['href'] }}" @if (! empty($link['external'])) data-turbo="false" @endif class="{{ $navLinkBase }} {{ request()->fullUrlIs($link['href']) ? $navLinkActive : $navLinkInactive }}">
-                    <span class="flex items-center gap-2.5 min-w-0">
-                        @svg('heroicon-o-' . $link['icon'], 'w-4 h-4 shrink-0')
-                        <span class="truncate">{{ $link['label'] }}</span>
-                    </span>
-                    @if (! empty($link['badge']))
-                        <span class="min-w-[1.25rem] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] leading-5 text-center shrink-0">{{ $link['badge'] }}</span>
-                    @endif
-                </a>
-            @endforeach
+<nav aria-label="Süper Admin menüsü" data-admin-nav>
+    @foreach ($groups as $group => $links)
+        <div class="{{ $group === '' ? 'mb-6' : 'mb-7' }}">
+            @if ($group !== '')
+                <div class="{{ $groupHeading }}">{{ $group }}</div>
+            @endif
+            <div class="space-y-0.5">
+                @foreach ($links as $link)
+                    @php([$key, $label, $icon, $href] = $link)
+                    <a href="{{ $href }}" data-nav-key="{{ $key }}" @if ($section === $key) aria-current="page" @endif
+                        class="{{ $navLinkBase }} {{ $section === $key ? $navLinkActive : $navLinkInactive }}">
+                        <span class="flex items-center gap-2.5 min-w-0">
+                            @svg('heroicon-o-' . $icon, 'w-4 h-4 shrink-0')
+                            <span class="truncate">{{ $label }}</span>
+                        </span>
+                        @if (! empty($link[4]))
+                            <span class="min-w-[1.25rem] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] leading-5 text-center shrink-0" title="Onay bekleyen">{{ $link[4] }}</span>
+                        @endif
+                    </a>
+                @endforeach
+            </div>
         </div>
-    </div>
-@endforeach
+    @endforeach
 
-<div class="pt-3 mt-1 mr-5 border-t border-slate-800">
-    <form method="POST" action="{{ route('logout') }}">
-        @csrf
-        <button type="submit" class="w-full flex items-center gap-2 pl-4 pr-3 py-1.5 rounded-lg text-sm text-red-400 hover:bg-red-950/50 transition-colors">
-            <x-heroicon-o-arrow-right-on-rectangle class="w-4 h-4" />
-            Çıkış Yap
-        </button>
-    </form>
-</div>
+    <div class="pt-3 mt-1 mr-5 border-t border-slate-800">
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button type="submit" class="w-full flex items-center gap-2 pl-4 pr-3 py-1.5 rounded-lg text-sm text-red-400 hover:bg-red-950/50 transition-colors">
+                <x-heroicon-o-arrow-right-on-rectangle class="w-4 h-4" />
+                Çıkış Yap
+            </button>
+        </form>
+    </div>
+
+    <figure class="mt-8 mr-5 pl-4 text-slate-400">
+        <blockquote class="font-serif italic text-sm leading-snug">“Okumanın yeni bir evreni var.”</blockquote>
+        <figcaption class="mt-1.5 text-[10px] tracking-[0.25em] uppercase text-slate-500">— Evrenkent —</figcaption>
+    </figure>
+</nav>

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ContentStatus;
 use App\Models\Concerns\HasDocuments;
 use App\Models\Concerns\IsPublication;
+use App\Models\Concerns\LogsStatusChanges;
 use App\Support\PlatformSettings;
 use App\Support\VideoEmbed;
 use Database\Factories\BookFactory;
@@ -26,6 +27,7 @@ class Book extends Model
     use HasFactory;
 
     use IsPublication;
+    use LogsStatusChanges;
 
     protected static function booted(): void
     {
