@@ -431,6 +431,9 @@ class DemoContentSeeder extends Seeder
         // Yeni yayın akışı (Faz I2): iki sorumluya farklı aşamalarda kitaplar.
         $this->seedEditorialWorkflow($author1, $author2, $admin, $categories, $bookModels);
 
+        // Faz I3: 3 seviyeli kategoriler + Kitap Bilgilerini Düzenle alanları.
+        $this->seedCategoryTreeAndDetails($categories, $bookModels);
+
         $this->command?->info('Demo içerik oluşturuldu: '.count($categories).' kategori, '.count($books).' kitap, '.count($issues).' dergi sayısı, '.count($articles).' makale.');
     }
 
@@ -535,6 +538,64 @@ class DemoContentSeeder extends Seeder
      * Bir bildirimi sadece aynı alıcıya, aynı içerik+tip için daha önce gönderilmediyse
      * yollar — seeder tekrar çalıştırıldığında bildirimlerin çoğalmasını engeller.
      */
+    /**
+     * Faz I3 demo: mevcut düz kategoriler kök kalır; altlarına birkaç 2. ve 3. seviye kategori, ayrıca
+     * görseldeki "Bilim" dalı. İdempotent (slug'la firstOrCreate, bağlar syncWithoutDetaching).
+     *
+     * @param  \Illuminate\Support\Collection<string, Category>  $categories
+     * @param  array<string, Book>  $bookModels
+     */
+    private function seedCategoryTreeAndDetails($categories, array $bookModels): void
+    {
+        $node = function (string $name, ?Category $parent, int $position, ?string $description = null): Category {
+            return Category::firstOrCreate(['slug' => Str::slug(($parent ? $parent->slug.'-' : '').$name)], [
+                'name' => $name,
+                'parent_id' => $parent?->id,
+                'level' => $parent ? $parent->level + 1 : 1,
+                'position' => $position,
+                'description' => $description,
+            ]);
+        };
+
+        $tarih = $categories['Tarih'];
+        $osmanli = $node('Osmanlı Tarihi', $tarih, 1, 'Osmanlı Devleti’nin siyasi, sosyal ve kültürel tarihi üzerine eserler.');
+        $node('Dünya Tarihi', $tarih, 2);
+        $node('Klasik Dönem', $osmanli, 1);
+        $node('Modernleşme', $osmanli, 2);
+
+        $roman = $categories['Roman'];
+        $node('Tarihî Roman', $roman, 1);
+        $node('Polisiye', $roman, 2);
+
+        $bilim = $node('Bilim', null, 10, 'Doğa bilimleri, astronomi ve bilim tarihi.');
+        $astronomi = $node('Astronomi', $bilim, 1, 'Gök cisimleri, evrenin yapısı ve gözlem.');
+        $node('Fizik', $bilim, 2);
+        $node('Bilim Tarihi', $bilim, 3);
+        $node('Kozmoloji', $astronomi, 1);
+        $gunes = $node('Güneş Sistemi', $astronomi, 2, 'Gezegenler, uydular, küçük gök cisimleri ve ilgili konular hakkında eserler.');
+        $node('Yıldızlar', $astronomi, 3);
+
+        if (isset($bookModels['Toprağın Hafızası'])) {
+            $bookModels['Toprağın Hafızası']->categories()->syncWithoutDetaching([$osmanli->id]);
+        }
+        if (isset($bookModels['Karanlığın Ötesinde'])) {
+            $bookModels['Karanlığın Ötesinde']->categories()->syncWithoutDetaching([$gunes->id]);
+        }
+
+        // Bir yayınlanmış kitabın künye/tanıtım alanları dolu görünsün (yalnız boşsa).
+        $book = $bookModels['Sislerin Ardındaki Fener'] ?? null;
+        if ($book && ! $book->isbn) {
+            $book->update([
+                'language' => 'tr', 'isbn' => '978-625-00-0001-7', 'publication_type' => 'ilk_baski',
+                'edition_number' => 1, 'publication_year' => 2026, 'print_language' => 'tr', 'format' => 'e_kitap',
+                'keywords' => ['Deniz', 'Fener', 'Hafıza'], 'target_audiences' => ['Genel Okur'],
+                'back_cover_text' => 'Sisli bir kıyıda, yıllardır yanmayan bir fenerin sırrı.',
+                'short_summary' => 'Bir fener bekçisinin kızı, babasının bıraktığı defterlerin izini sürer.',
+                'preview_enabled' => true, 'preview_page_count' => 10,
+            ]);
+        }
+    }
+
     private function notifyOnce(User $recipient, Notification $notification): void
     {
         $data = $notification->toArray($recipient);

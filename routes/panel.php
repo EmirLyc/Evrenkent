@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminArticleController;
 use App\Http\Controllers\AdminBookController;
+use App\Http\Controllers\AdminBookDetailsController;
 use App\Http\Controllers\AdminCategoryController;
 use App\Http\Controllers\AdminDiscountController;
 use App\Http\Controllers\AdminEditorialController;
@@ -227,8 +228,9 @@ Route::middleware('auth')->prefix('panel')->as('panel.')->group(function () {
             Route::get('/', [AdminBookController::class, 'index'])->name('index');
             Route::get('/yeni', [AdminBookController::class, 'create'])->name('yeni');
             Route::post('/', [AdminBookController::class, 'store'])->name('store');
-            Route::get('/{book}/duzenle', [AdminBookController::class, 'edit'])->name('duzenle');
-            Route::put('/{book}', [AdminBookController::class, 'update'])->name('guncelle');
+            // Faz I3: Kitap Bilgilerini Düzenle — 5 sekme (?sekme=temel|tanitim|kapak|yayin|fiyat).
+            Route::get('/{book}/duzenle', [AdminBookDetailsController::class, 'edit'])->name('duzenle');
+            Route::put('/{book}', [AdminBookDetailsController::class, 'update'])->name('guncelle');
             Route::delete('/{book}', [AdminBookController::class, 'destroy'])->name('sil');
             // Faz I2 — editoryal akış: sorumlu ata/değiştir, yayın planı (3 tarih), nihai onaydan geri gönder.
             Route::post('/{book}/sorumlu', [AdminEditorialController::class, 'assign'])->name('sorumlu');
@@ -275,6 +277,9 @@ Route::middleware('auth')->prefix('panel')->as('panel.')->group(function () {
             Route::get('/{category}/duzenle', [AdminCategoryController::class, 'edit'])->name('duzenle');
             Route::put('/{category}', [AdminCategoryController::class, 'update'])->name('guncelle');
             Route::delete('/{category}', [AdminCategoryController::class, 'destroy'])->name('sil');
+            // Faz I3: 3 seviyeli ağaç — Pasife Al / Aktif Et ve Sıra ▲▼.
+            Route::patch('/{category}/durum', [AdminCategoryController::class, 'toggle'])->name('durum');
+            Route::patch('/{category}/sira', [AdminCategoryController::class, 'move'])->name('sira');
         });
 
         // İndirimler: indirimdeki kitapların listesi + yüzde bazlı toplu kampanya

@@ -7,7 +7,6 @@ use App\Enums\ReviewStage;
 use App\Models\Book;
 use App\Models\Category;
 use App\Models\User;
-use App\Support\DictionaryDocument;
 use App\Support\EditorialWorkflow;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -97,7 +96,7 @@ class AdminBookController extends Controller
             ->when($legacyStatus, fn ($query) => $query->where('status', $legacyStatus))
             ->when($sorumlu === 'yok', fn ($query) => $query->whereNull('assignee_id'))
             ->when(ctype_digit($sorumlu), fn ($query) => $query->where('assignee_id', (int) $sorumlu))
-            ->when($kategori > 0, fn ($query) => $query->whereHas('categories', fn ($c) => $c->whereKey($kategori)))
+            ->when($kategori > 0, fn ($query) => $query->whereHas('categories', fn ($c) => $c->whereIn('categories.id', Category::find($kategori)?->subtreeIds() ?? [$kategori])))
             ->with(['author', 'assignee', 'categories', 'latestReview.reviewer'])
             ->tap(fn ($query) => match ($sirala) {
                 'yayin' => $query->orderByRaw('scheduled_publish_at is null')->orderBy('scheduled_publish_at'),
@@ -120,7 +119,8 @@ class AdminBookController extends Controller
             'kategori' => $kategori,
             'sirala' => $sirala,
             'candidates' => EditorialWorkflow::candidates(),
-            'categories' => Category::orderBy('name')->get(['id', 'name']),
+            // Faz I3: ağaç sırasıyla (alt kategoriler girintili); filtre alt ağacı kapsar.
+            'categories' => Category::tree(activeOnly: false),
         ]);
     }
 
@@ -163,7 +163,7 @@ class AdminBookController extends Controller
         return view('panel.admin.kitaplar.form', [
             'book' => null,
             'authors' => User::authors()->orderBy('name')->get(),
-            'categories' => Category::orderBy('name')->get(),
+            'categories' => Category::tree(),
         ]);
     }
 
@@ -189,45 +189,7 @@ class AdminBookController extends Controller
         return redirect()->route('panel.adminpanel.kitaplar.duzenle', $book)->with('status', 'Kitap oluşturuldu.');
     }
 
-    public function edit(Book $book): View
-    {
-        $this->authorize('update', $book);
-
-        $book->load('categories');
-
-        return view('panel.admin.kitaplar.form', [
-            'book' => $book,
-            'authors' => User::authors()->orderBy('name')->get(),
-            'categories' => Category::orderBy('name')->get(),
-        ]);
-    }
-
-    public function update(Request $request, Book $book): RedirectResponse
-    {
-        $this->authorize('update', $book);
-
-        $data = $this->bookData($request, $this->validationRules(create: false, book: $book));
-
-        if ($request->hasFile('cover_image')) {
-            $data['cover_image'] = $request->file('cover_image')->store('covers/books', config('filesystems.covers_disk'));
-        } else {
-            unset($data['cover_image']);
-        }
-
-        $data['is_editors_pick'] = $request->boolean('is_editors_pick');
-        // Durum sadece İçerik Onayları akışıyla (Faz 1) değişir — düzenleme formundan
-        // gelen olası bir "status" değeri (yoksa da) burada bilerek yok sayılıyor.
-        unset($data['status']);
-
-        $book->update($data);
-        $book->categories()->sync($request->input('categories', []));
-        // Tür değiştiyse maddeler de (sözlükten çıkan kitabın maddeleri silinir, sözlük olan üretilir).
-        if ($book->wasChanged('kind')) {
-            DictionaryDocument::sync($book);
-        }
-
-        return redirect()->route('panel.adminpanel.kitaplar.duzenle', $book)->with('status', ($book->isDictionary() ? 'Sözlük' : 'Kitap').' güncellendi.');
-    }
+    // Düzenleme (Kitap Bilgilerini Düzenle, 5 sekme — Faz I3): AdminBookDetailsController.
 
     public function destroy(Book $book): RedirectResponse
     {
@@ -275,7 +237,7 @@ class AdminBookController extends Controller
                 Rule::unique('books', 'slug')->ignore($book),
             ],
             'description' => ['nullable', 'string'],
-            'cover_image' => ['nullable', 'image', 'max:5120'],
+            'cover_image' => ['nullable', 'image', 'max:10240'],
             // nullable: "Ücretsiz" işaretliyken fiyat alanı devre dışı, gönderilmiyor —
             // fiyatın dolu olması kuralı resolveBookPrice()'ta (0 ise ücretsiz işareti şart).
             'price' => ['nullable', 'numeric', 'min:0'],

@@ -67,7 +67,7 @@
                     <x-book-cover :book="$book" class="w-24 aspect-[3/4] rounded-md mb-2" />
                 @endif
                 <input id="cover_image" name="cover_image" type="file" accept="image/*" class="w-full text-sm text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-slate-300 file:bg-white file:text-sm file:text-slate-700 hover:file:bg-slate-50">
-                <p class="text-xs text-slate-400 mt-1">{{ $book ? 'Değiştirmek istemiyorsanız boş bırakın.' : 'Opsiyonel, en fazla 5MB.' }}</p>
+                <p class="text-xs text-slate-400 mt-1">{{ $book ? 'Değiştirmek istemiyorsanız boş bırakın.' : 'Opsiyonel, en fazla 10 MB.' }}</p>
                 @error('cover_image') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
@@ -135,7 +135,7 @@
                                 {{ collect(old('categories', $book?->categories->pluck('id') ?? []))->contains($category->id) ? 'checked' : '' }}
                                 class="rounded border-slate-300 text-slate-900 focus:ring-slate-500"
                             >
-                            {{ $category->name }}
+                            {{ $category->path() }}
                         </label>
                     @endforeach
                 </div>

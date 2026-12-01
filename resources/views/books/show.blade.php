@@ -6,6 +6,12 @@
     @php
         $isAuthor = auth()->check() && auth()->id() === $book->author_id;
         $locked = $book->price > 0 && ! ($isAuthor || $hasPurchased);
+        // Faz I3: satıştan kaldırılmış kitap — almamış olana satın alma yok. Ücretsizse okumak da
+        // ancak önceden kitaplığa eklemişse (Book::isReadableAsReader).
+        $offSale = $book->status === \App\Enums\ContentStatus::Yayinda && $book->isOffSale() && ! $hasPurchased && ! $isAuthor;
+        if ($offSale) {
+            $locked = ! $book->isReadableBy(auth()->user());
+        }
 
         // Tür • Yıl • Yayın adı — hepsi tek yayınevi olduğu için "Evrenkent Yayınları"
         // sabit bir metin (ayrı bir sütun gerektirmiyor), diğer ikisi boşsa satıra girmiyor.
@@ -96,6 +102,15 @@
                 <p class="text-sm text-slate-500 mt-3">
                     Bu {{ $book->isDictionary() ? 'sözlüğü' : 'kitabı' }} {{ $purchase->purchased_at->translatedFormat('j F Y') }} tarihinde {{ $claimed ? 'ücretsiz olarak kitaplığınıza eklediniz' : 'satın aldınız' }}.
                 </p>
+            @elseif ($offSale)
+                {{-- Faz I3: satıştan kaldırılmış (pasif) kitap — yeni satış ve kitaplığa ekleme kapalı;
+                     daha önce alanlar yukarıdaki "Satın alındı" kartını görür ve okumaya devam eder. --}}
+                <div class="flex items-center gap-2 text-slate-700 text-sm font-medium" data-off-sale>
+                    <x-heroicon-o-no-symbol class="w-5 h-5 text-slate-400" /> Satışta değil
+                </div>
+                <p class="text-sm text-slate-500 mt-2">
+                    Bu {{ $book->isDictionary() ? 'sözlük' : 'kitap' }} şu an satışa kapalı. Daha önce satın alan okurların erişimi devam ediyor.
+                </p>
             @elseif ($book->isFreeFor(auth()->user()))
                 {{-- Ücretsiz (fiyatı 0 ya da kampanyayla 0'a inmiş): "Kitaplığıma Ekle" (Epic Games gibi). --}}
                 @if ((float) $book->price > 0)
@@ -149,6 +164,13 @@
                             <a href="{{ route('panel.index') }}" class="btn-outline w-full">
                                 <x-heroicon-o-building-library class="w-4 h-4" /> Kütüphanemde Görüntüle
                             </a>
+                        @elseif ($offSale)
+                            {{-- Pasif: satın alma / kitaplığa ekleme yok; önceden kitaplığa eklenmiş ücretsiz eser okunur. --}}
+                            @if (! $locked)
+                                <a href="{{ route('kitaplar.oku', $book) }}" class="btn-dark w-full">
+                                    <x-heroicon-o-book-open class="w-4 h-4" /> Oku
+                                </a>
+                            @endif
                         @elseif ($book->status === \App\Enums\ContentStatus::Yayinda && $book->isFreeFor(auth()->user()))
                             <form method="POST" action="{{ route('panel.satin-al', $book) }}">
                                 @csrf
@@ -210,7 +232,9 @@
                             </p>
                         @endif
                     @else
-                        @if ($book->isFreeFor(null))
+                        @if ($offSale)
+                            {{-- Pasif: ziyaretçiye satın alma çağrısı yok. --}}
+                        @elseif ($book->isFreeFor(null))
                             <a href="{{ route('login') }}" class="btn-brand w-full">Giriş Yap ve Kitaplığına Ekle</a>
                             @if (! $locked && $book->status === \App\Enums\ContentStatus::Yayinda)
                                 <a href="{{ route('kitaplar.oku', $book) }}" class="btn-dark w-full">
@@ -225,7 +249,7 @@
                         </p>
                     @endauth
 
-                    @if ($book->status === \App\Enums\ContentStatus::Yayinda)
+                    @if ($book->isPurchasable())
                         <div class="flex items-center gap-2 rounded-lg bg-emerald-50 ring-1 ring-inset ring-emerald-200 text-emerald-800 text-xs px-3 py-2.5 mt-1">
                             <x-heroicon-o-shield-check class="w-4 h-4 shrink-0" />
                             Güvenli ödeme · Anında erişim · Tüm cihazlarda oku

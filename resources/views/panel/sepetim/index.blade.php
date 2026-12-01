@@ -15,7 +15,8 @@
         </div>
     @else
         {{-- Book::priceFor — ödemede (User::purchase) alınacak tutarla birebir aynı. --}}
-        @php $total = $items->sum(fn ($item) => (float) $item->book->priceFor(auth()->user())); @endphp
+        {{-- Faz I3: satıştan kaldırılan (pasif) kitap toplamda yok, ödemede düşer. --}}
+        @php $total = $items->filter(fn ($item) => $item->book->isPurchasable())->sum(fn ($item) => (float) $item->book->priceFor(auth()->user())); @endphp
 
         <div class="card divide-y divide-slate-100">
             @foreach ($items as $item)
@@ -28,9 +29,13 @@
                         </div>
                     </a>
                     <div class="flex items-center gap-4 shrink-0">
-                        <div class="text-sm text-slate-700 font-medium">
-                            {{ number_format($item->book->priceFor(auth()->user()), 2, ',', '.') }} TL
-                        </div>
+                        @if ($item->book->isPurchasable())
+                            <div class="text-sm text-slate-700 font-medium">
+                                {{ number_format($item->book->priceFor(auth()->user()), 2, ',', '.') }} TL
+                            </div>
+                        @else
+                            <div class="text-xs font-medium text-red-600">Satışta değil</div>
+                        @endif
                         <form method="POST" action="{{ route('panel.sepet.kitap.sil', $item->book) }}">
                             @csrf
                             @method('DELETE')

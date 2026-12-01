@@ -38,7 +38,7 @@ class BookController extends Controller
         $relatedBooks = collect();
 
         if ($book->categories->isNotEmpty()) {
-            $relatedBooks = Book::published()
+            $relatedBooks = Book::listed()
                 ->where('kind', $book->kind)
                 ->where('id', '!=', $book->id)
                 ->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $book->categories->pluck('id')))
@@ -50,7 +50,7 @@ class BookController extends Controller
 
         if ($relatedBooks->count() < 6) {
             $relatedBooks = $relatedBooks->concat(
-                Book::published()
+                Book::listed()
                     ->where('kind', $book->kind)
                     ->where('id', '!=', $book->id)
                     ->where('author_id', $book->author_id)

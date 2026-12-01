@@ -55,8 +55,10 @@ class PanelController extends Controller
                     'favorited' => $favorite !== null,
                     'readingItem' => $readingItem,
                     // Okuma sayfasıyla aynı kural (Book::isReadableBy) — satın almalar zaten elde.
+                    // Pasif ücretsiz eser (Faz I3) yalnız kitaplığa eklemiş olana açık: satın alma ya da okuma listesi.
                     'readable' => $book->author_id === $user->id
-                        || ($book->status === ContentStatus::Yayinda && ($book->price <= 0 || $purchase !== null)),
+                        || ($book->status === ContentStatus::Yayinda && ($purchase !== null
+                            || ($book->price <= 0 && ($book->is_on_sale || $book->wasInLibraryBeforeClosing($readingItem))))),
                     // Kitaplığa ilk giriş anı: satın alma, favori ya da okuma listesi — hangisi önceyse.
                     'addedAt' => collect([$purchase?->purchased_at, $favorite?->created_at, $readingItem?->created_at])->filter()->min(),
                     'lastReadAt' => $readingItem?->updated_at,

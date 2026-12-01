@@ -30,7 +30,7 @@ class SearchController extends Controller
             $like = '%'.addcslashes($q, '%_\\').'%';
 
             // Kitaplar ve sözlükler (Faz G3) aynı tabloda; sonuçta ayrı başlıklar.
-            $works = Book::published()
+            $works = Book::listed()
                 ->with('author')
                 ->where(function ($query) use ($like) {
                     $query->where('title', 'like', $like)

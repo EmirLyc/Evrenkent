@@ -35,6 +35,15 @@ class CartController extends Controller
 
         $user = auth()->user();
 
+        // Faz I3: satıştan kaldırılmış (pasif) kitap sepete eklenemez.
+        if (! $book->isPurchasable()) {
+            if ($request->wantsJson()) {
+                return response()->json(['added' => false, 'reason' => 'not_on_sale'], 422);
+            }
+
+            return back()->with('status', 'Bu kitap şu an satışta değil.');
+        }
+
         if ($user->hasPurchased($book)) {
             if ($request->wantsJson()) {
                 return response()->json(['added' => false, 'reason' => 'already_purchased'], 200);
@@ -90,14 +99,20 @@ class CartController extends Controller
         $user = auth()->user();
         $items = $user->cartItems()->with('book')->get();
 
+        $skipped = [];
         foreach ($items as $item) {
-            if ($item->book && $item->book->status === ContentStatus::Yayinda) {
+            // Faz I3: sepette beklerken satıştan kaldırılan (pasif) kitap ödemede düşer.
+            if ($item->book && $item->book->isPurchasable()) {
                 $user->purchase($item->book);
+            } elseif ($item->book) {
+                $skipped[] = $item->book->title;
             }
         }
 
         $user->cartItems()->delete();
 
-        return redirect()->route('panel.satin-aldiklarim')->with('status', 'Satın alma tamamlandı.');
+        return redirect()->route('panel.satin-aldiklarim')->with('status', $skipped
+            ? 'Satın alma tamamlandı. Satışta olmadığı için sepetten çıkarılan: '.implode(', ', $skipped).'.'
+            : 'Satın alma tamamlandı.');
     }
 }

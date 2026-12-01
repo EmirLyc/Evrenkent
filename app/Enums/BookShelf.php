@@ -48,7 +48,7 @@ enum BookShelf: string
             return Book::books()->upcoming()->with('author');
         }
 
-        $query = Book::books()->published()->with('author');
+        $query = Book::books()->listed()->with('author');
 
         return match ($this) {
             self::YeniCikanlar => $query->latest('published_at'),

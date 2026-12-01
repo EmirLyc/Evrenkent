@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\BookShelf;
+use App\Models\Book;
 use App\Models\Category;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -17,9 +18,10 @@ class BookCatalogController extends Controller
         if ($request->filled('kategori')) {
             $category = Category::where('slug', $request->query('kategori'))->firstOrFail();
 
-            $books = $category->books()
-                ->books()
-                ->published()
+            // Faz I3: üst kategori alt kategorilerindeki kitapları da kapsar (Bilim → Astronomi → …).
+            $books = Book::books()
+                ->listed()
+                ->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $category->subtreeIds()))
                 ->with('author')
                 ->latest('published_at')
                 ->paginate(18)

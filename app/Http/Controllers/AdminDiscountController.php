@@ -29,7 +29,7 @@ class AdminDiscountController extends Controller
                 ->get(),
             'categories' => Category::orderBy('name')->get(),
             // Toplu kampanyaya sadece yayındaki, ücretli kitaplar girebilir.
-            'eligibleBooks' => Book::published()->where('price', '>', 0)->orderBy('title')->get(['id', 'title', 'price']),
+            'eligibleBooks' => Book::listed()->where('price', '>', 0)->orderBy('title')->get(['id', 'title', 'price']),
         ]);
     }
 
@@ -49,7 +49,7 @@ class AdminDiscountController extends Controller
             'book_ids.required_if' => 'En az bir kitap seçin.',
         ]);
 
-        $books = Book::published()
+        $books = Book::listed()
             ->where('price', '>', 0)
             ->when($data['target'] === 'kategori', fn ($query) => $query->whereHas('categories', fn ($q) => $q->where('categories.id', $data['category_id'])))
             ->when($data['target'] === 'secili', fn ($query) => $query->whereIn('id', $data['book_ids']))

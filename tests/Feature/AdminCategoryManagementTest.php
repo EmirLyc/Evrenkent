@@ -38,8 +38,10 @@ class AdminCategoryManagementTest extends TestCase
             'slug' => 'bilim-kurgu',
         ]);
 
-        $response->assertRedirect(route('panel.adminpanel.kategoriler.index'));
-        $this->assertDatabaseHas('categories', ['name' => 'Bilim Kurgu', 'slug' => 'bilim-kurgu']);
+        // Faz I3: yeni kategori ağaçta seçili olarak gösterilir.
+        $category = Category::where('slug', 'bilim-kurgu')->firstOrFail();
+        $response->assertRedirect(route('panel.adminpanel.kategoriler.index', ['l1' => $category->id]));
+        $this->assertDatabaseHas('categories', ['name' => 'Bilim Kurgu', 'slug' => 'bilim-kurgu', 'level' => 1, 'parent_id' => null]);
     }
 
     public function test_slug_must_be_unique(): void

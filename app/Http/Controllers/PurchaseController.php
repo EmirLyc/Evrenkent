@@ -28,6 +28,11 @@ class PurchaseController extends Controller
     {
         abort_unless($book->status === ContentStatus::Yayinda, 404);
 
+        // Faz I3: pasif (satıştan kaldırılmış) kitap satın alınamaz / kitaplığa eklenemez.
+        if (! $book->isPurchasable() && ! auth()->user()->hasPurchased($book)) {
+            return back()->with('status', 'Bu kitap şu an satışta değil.');
+        }
+
         $purchase = auth()->user()->purchase($book);
 
         // Ücretsiz eser: 0 TL'lik kayıt — fiyatı sonradan artsa da kullanıcının kitaplığında kalır.

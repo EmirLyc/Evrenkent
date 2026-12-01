@@ -132,7 +132,7 @@
                 <select name="kategori" aria-label="Kategori" class="flex-1 min-w-[9rem] sm:flex-none rounded-md border-slate-300 text-sm focus:border-slate-500 focus:ring-slate-500">
                     <option value="">Tüm Kategoriler</option>
                     @foreach ($categories as $category)
-                        <option value="{{ $category->id }}" @selected($kategori === $category->id)>{{ $category->name }}</option>
+                        <option value="{{ $category->id }}" @selected($kategori === $category->id)>{{ str_repeat('— ', $category->level - 1) }}{{ $category->name }}</option>
                     @endforeach
                 </select>
                 <select name="sirala" aria-label="Sırala" class="flex-1 min-w-[9rem] sm:flex-none rounded-md border-slate-300 text-sm focus:border-slate-500 focus:ring-slate-500">

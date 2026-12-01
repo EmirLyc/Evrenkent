@@ -42,7 +42,7 @@ class DictionaryController extends Controller
                 ->withQueryString();
         }
 
-        $dictionaries = Book::dictionaries()->published()
+        $dictionaries = Book::dictionaries()->listed()
             ->with('author')
             ->withCount('entries')
             ->latest('published_at')

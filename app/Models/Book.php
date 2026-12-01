@@ -7,6 +7,7 @@ use App\Models\Concerns\HasDocuments;
 use App\Models\Concerns\HasEditorialWorkflow;
 use App\Models\Concerns\IsPublication;
 use App\Models\Concerns\LogsStatusChanges;
+use App\Support\BookDetails;
 use App\Support\PlatformSettings;
 use App\Support\VideoEmbed;
 use Database\Factories\BookFactory;
@@ -50,7 +51,7 @@ class Book extends Model
 
     public const KIND_SOZLUK = 'sozluk';
 
-    protected $attributes = ['kind' => self::KIND_KITAP];
+    protected $attributes = ['kind' => self::KIND_KITAP, 'is_on_sale' => true, 'premium_discount_mode' => BookDetails::PREMIUM_GLOBAL];
 
     protected $fillable = [
         'author_id', 'kind', 'title', 'subtitle', 'slug', 'description', 'page_ratio', 'heading_numbering',
@@ -59,6 +60,13 @@ class Book extends Model
         'average_rating', 'review_count',
         'page_count', 'document_count', 'video_count',
         'map_count', 'author_note_count', 'source_count',
+        // Faz I3 — Kitap Bilgilerini Düzenle (5 sekme)
+        'language', 'series', 'co_authors', 'short_summary', 'back_cover_text', 'keywords',
+        'target_audiences', 'promo_video_url', 'preview_enabled', 'preview_page_count',
+        'isbn', 'publication_type', 'edition_number', 'publication_year', 'print_language', 'format',
+        'original_language', 'dimensions', 'translator', 'publication_notes',
+        'premium_discount_mode', 'premium_discount_percent',
+        'is_on_sale', 'sales_closed_at', 'sales_closed_reason',
     ];
 
     protected function casts(): array
@@ -80,6 +88,16 @@ class Book extends Model
             'map_count' => 'integer',
             'author_note_count' => 'integer',
             'source_count' => 'integer',
+            'co_authors' => 'array',
+            'keywords' => 'array',
+            'target_audiences' => 'array',
+            'preview_enabled' => 'boolean',
+            'preview_page_count' => 'integer',
+            'edition_number' => 'integer',
+            'publication_year' => 'integer',
+            'premium_discount_percent' => 'integer',
+            'is_on_sale' => 'boolean',
+            'sales_closed_at' => 'datetime',
         ];
     }
 
@@ -149,10 +167,26 @@ class Book extends Model
         return (float) $this->priceFor($user) <= 0;
     }
 
-    /** Premium indirimi uygulanmış fiyat (kampanyadan bağımsız) — "Premium ile X TL" için. */
+    /**
+     * Bu kitapta geçerli premium indirim oranı (Faz I3, görsel 3.1.5): kitapta "global" (varsayılan —
+     * Premium Sistemi'ndeki oran), "özel oran" ya da "kapalı". Kapalıysa 0.
+     */
+    public function premiumDiscountPercent(): int
+    {
+        return match ($this->premium_discount_mode) {
+            BookDetails::PREMIUM_OFF => 0,
+            BookDetails::PREMIUM_CUSTOM => (int) ($this->premium_discount_percent ?? 0),
+            default => (int) PlatformSettings::get('premium_discount_percent'),
+        };
+    }
+
+    /**
+     * Premium indirimi uygulanmış fiyat (kampanyadan bağımsız) — "Premium ile X TL" için. Kitapta
+     * premium indirimi kapalıysa satış fiyatının kendisi (karşılaştırmalar indirim bulmaz).
+     */
     public function premiumPrice(): string
     {
-        $percent = PlatformSettings::get('premium_discount_percent');
+        $percent = $this->premiumDiscountPercent();
 
         return number_format(round((float) $this->price * (100 - $percent) / 100, 2), 2, '.', '');
     }
@@ -162,6 +196,22 @@ class Book extends Model
     {
         return $user?->isPremium()
             && (float) $this->premiumPrice() < (float) ($this->activeDiscountPrice() ?? $this->price);
+    }
+
+    /**
+     * Satın alınabilir / kitaplığa eklenebilir mi (Faz I3): yayında ve satışta. Pasif (satıştan
+     * kaldırılmış — yazarın cayma hakkı vb.) kitap sepete eklenemez, satın alınamaz, ödemede düşer;
+     * önceden alanların erişimi sürer (isReadableAsReader).
+     */
+    public function isPurchasable(): bool
+    {
+        return $this->status === ContentStatus::Yayinda && $this->is_on_sale;
+    }
+
+    /** Satıştan kaldırılmış (pasif) mı. */
+    public function isOffSale(): bool
+    {
+        return ! $this->is_on_sale;
     }
 
     /**
@@ -200,8 +250,28 @@ class Book extends Model
             return true;
         }
 
-        return $this->status === ContentStatus::Yayinda
-            && ($this->price <= 0 || ($user && $user->hasPurchased($this)));
+        if ($this->status !== ContentStatus::Yayinda) {
+            return false;
+        }
+
+        if ($user && $user->hasPurchased($this)) {
+            return true;
+        }
+
+        if ($this->price > 0) {
+            return false;
+        }
+
+        // Ücretsiz eser: satıştayken herkese açık; pasifse (Faz I3) yalnız satıştan kalkmadan önce
+        // kitaplığına eklemiş olanlara (0 TL'lik kayıt yukarıda; "Kitaplığıma Ekle"den önceki dönemden
+        // kalan okuma listesi kaydı da sayılır — pasiften sonra listeye eklemek erişim açmaz).
+        return $this->is_on_sale || $this->wasInLibraryBeforeClosing($user?->readingListItemFor($this));
+    }
+
+    /** Okuma listesi kaydı kitap satıştan kalkmadan önce mi eklenmiş (pasif ücretsiz eser erişimi). */
+    public function wasInLibraryBeforeClosing(?ReadingListItem $item): bool
+    {
+        return $item !== null && ($this->sales_closed_at === null || $item->created_at <= $this->sales_closed_at);
     }
 
     public function categories(): BelongsToMany
@@ -267,6 +337,15 @@ class Book extends Model
         return $query->where('status', ContentStatus::Yayinda);
     }
 
+    /**
+     * Mağazada görünenler (Faz I3): yayında ve satışta. Katalog, raflar, arama, anasayfa, öneriler
+     * bunu kullanır; pasif kitap yalnız onu almış olanların kitaplığında görünür.
+     */
+    public function scopeListed(Builder $query): Builder
+    {
+        return $query->published()->where('is_on_sale', true);
+    }
+
     /** En çok satın alınandan aza doğru sıralar (Çok Satanlar). */
     public function scopeBestsellers(Builder $query): Builder
     {
@@ -293,6 +372,7 @@ class Book extends Model
     public function scopeUpcoming(Builder $query): Builder
     {
         return $query->where('status', ContentStatus::Onaylandi)
+            ->where('is_on_sale', true)
             ->whereNotNull('scheduled_publish_at')
             ->where('scheduled_publish_at', '>', now())
             ->orderBy('scheduled_publish_at');

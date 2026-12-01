@@ -12,7 +12,7 @@
     $boxes = [
         'kitaplar' => [
             'label' => 'Kitaplar',
-            'count' => \App\Models\Book::books()->published()->count().' eser',
+            'count' => \App\Models\Book::books()->listed()->count().' eser',
             'icon' => 'book-open',
             'href' => route('kitaplar.index'),
         ],
@@ -24,7 +24,7 @@
         ],
         'sozlukler' => [
             'label' => 'Sözlükler',
-            'count' => \App\Models\Book::dictionaries()->published()->count().' sözlük',
+            'count' => \App\Models\Book::dictionaries()->listed()->count().' sözlük',
             'icon' => 'language',
             'href' => route('sozlukler.index'),
         ],
