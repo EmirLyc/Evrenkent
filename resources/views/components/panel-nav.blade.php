@@ -81,13 +81,18 @@
                  Gönderilenler / Geri Dönenler Taslaklarım'da durum sekmesi. Taslaklarım, eserin
                  düzenleme / detay / mesaj / çöp kutusu sayfalarında da etkin görünür. --}}
             @foreach ([
-                'Taslaklarım' => [route('panel.yayinlarim.taslaklarim'), 'document-text', ['panel.yayinlarim.taslaklarim*', 'panel.yayinlarim.cop-kutusu', 'panel.yayinlarim.kitap.*', 'panel.yayinlarim.makale.*', 'panel.mesajlar.*']],
+                'Taslaklarım' => [route('panel.yayinlarim.taslaklarim'), 'document-text', ['panel.yayinlarim.taslaklarim*', 'panel.yayinlarim.cop-kutusu', 'panel.yayinlarim.kitap.*', 'panel.yayinlarim.makale.*']],
                 'Yayınlananlar' => [route('panel.yayinlarim.yayinlananlar'), 'book-open', ['panel.yayinlarim.yayinlananlar']],
                 'İstatistiklerim' => [route('panel.yayinlarim.istatistiklerim'), 'chart-bar', ['panel.yayinlarim.istatistiklerim']],
+                // Faz I4: eserlerin sorumlusu / derginin editörüyle yazışmalar (okunmamış rozeti).
+                'Yazışmalar' => [route('panel.yazismalar'), 'chat-bubble-left-right', ['panel.yazismalar', 'panel.mesajlar.*']],
             ] as $label => [$href, $icon, $patterns])
                 <a href="{{ $href }}" class="{{ $navLinkBase }} {{ request()->routeIs(...$patterns) ? $navLinkActive : $navLinkInactive }}">
                     @svg('heroicon-o-' . $icon, 'w-4 h-4 shrink-0')
-                    <span class="ml-2.5 truncate">{{ $label }}</span>
+                    <span class="ml-2.5 truncate flex-1">{{ $label }}</span>
+                    @if ($label === 'Yazışmalar' && ($authorUnread = \App\Support\Conversations::totalUnread(auth()->user())) > 0)
+                        <span class="ml-2 min-w-[1.25rem] h-5 px-1 rounded-full bg-red-500 text-white text-[11px] leading-5 text-center shrink-0" title="Okunmamış mesaj">{{ $authorUnread }}</span>
+                    @endif
                 </a>
             @endforeach
         </div>

@@ -50,5 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('content:publish-scheduled')->everyMinute();
         // Defterden çıkarılan (hiçbir defterde kalmayan) görseller.
         $schedule->command('notebooks:prune-images')->dailyAt('04:00');
+        // Faz I4: hedef tarihi aşılan eserler "Riskli" — Süper Admin'e bir kez bildirim.
+        $schedule->command('editorial:check-deadlines')->dailyAt('08:00');
     })
     ->create();

@@ -6,6 +6,7 @@ use App\Enums\ContentStatus;
 use App\Enums\ReviewStage;
 use App\Models\Book;
 use App\Models\User;
+use App\Support\Conversations;
 use App\Support\EditorialWorkflow;
 
 class BookPolicy
@@ -93,7 +94,39 @@ class BookPolicy
     /** Esere bağlı yazışma (Sohbet / Mesajlar): yazar ve Süper Admin. */
     public function converse(User $user, Book $book): bool
     {
-        return $user->hasRole('super_admin') || $book->author_id === $user->id;
+        // Faz I4 izin matrisi (App\Support\Conversations): yazar ↔ sorumlu yazışır; Süper Admin
+        // salt-okur görür (kendini sorumlu atadıysa yazar).
+        return Conversations::canView($user, $book);
+    }
+
+    /** Yazar kanalına mesaj yazma: yazar ↔ kitabın sorumlusu. */
+    public function message(User $user, Book $book): bool
+    {
+        return Conversations::canWrite($user, $book);
+    }
+
+    /**
+     * Faz I4 — metne bağlı düzeltme önerisi / yorum ekleme: kitabın sorumlusu (Yayın İşleri
+     * Sorumlusu ya da kendini atamış Süper Admin), editoryal süreçteyken. Metni değiştiremez.
+     */
+    public function suggest(User $user, Book $book): bool
+    {
+        return $book->assignee_id === $user->id
+            && ($user->isEditorialManager() || $user->hasRole('super_admin'))
+            && $book->status === ContentStatus::Incelemede
+            && $book->review_stage !== ReviewStage::NihaiOnayda;
+    }
+
+    /** Önerileri / sürümleri görme: sorumlu ya da Süper Admin. */
+    public function viewSuggestions(User $user, Book $book): bool
+    {
+        return $book->isReviewableBy($user);
+    }
+
+    /** Görüşme planlama: kitabın sorumlusu (yayımlanmamış kitapta da, yayımlanmışta da). */
+    public function scheduleMeeting(User $user, Book $book): bool
+    {
+        return $book->assignee_id === $user->id && ($user->isEditorialManager() || $user->hasRole('super_admin'));
     }
 
     /**

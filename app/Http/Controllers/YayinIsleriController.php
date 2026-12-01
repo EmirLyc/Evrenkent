@@ -187,12 +187,16 @@ class YayinIsleriController extends Controller
     {
         $this->authorize('review', $book);
 
-        $book->load(['author', 'categories', 'reviews.reviewer', 'editorialAssignments.user', 'editorialAssignments.assigner']);
+        $book->load(['author', 'categories', 'reviews.reviewer', 'editorialAssignments.user', 'editorialAssignments.assigner',
+            'suggestions.user', 'revisions', 'meetings.participants', 'meetings.organizer']);
 
         return view('panel.yayin-isleri.eser', [
             'book' => $book,
             'reviews' => $book->reviews->sortByDesc('id')->values(),
             'chapterCount' => $book->chapters()->count(),
+            'calendar' => \App\Support\EditorialCalendar::row($book),
+            'meetingCandidates' => collect([$book->author])->merge(User::role('super_admin')->get())->filter()->unique('id')
+                ->reject(fn (User $u) => $u->is(request()->user()))->values(),
         ]);
     }
 
@@ -200,15 +204,17 @@ class YayinIsleriController extends Controller
     {
         $this->authorize('reviewerAct', $book);
 
+        // Faz I4: taslak düzeltme önerileri varsa not isteğe bağlı (öneriler toplu iletilir).
+        $drafts = EditorialWorkflow::draftSuggestionCount($book);
         $data = $request->validate(
-            ['note' => ['required', 'string', 'max:2000']],
-            ['note.required' => 'Yazarın neyi düzelteceğini bilmesi için bir not yazın.'],
+            ['note' => [$drafts > 0 ? 'nullable' : 'required', 'string', 'max:2000']],
+            ['note.required' => 'Yazarın neyi düzelteceğini bilmesi için bir not yazın ya da okuma modunda düzeltme önerisi ekleyin.'],
         );
 
-        EditorialWorkflow::requestRevision($book, $request->user(), $data['note']);
+        EditorialWorkflow::requestRevision($book, $request->user(), $data['note'] ?? null);
 
-        return redirect()->route('panel.yayinisleri.eser', $book)
-            ->with('status', 'Revizyon talebi yazara gönderildi. Yazar düzeltip gönderdiğinde kitap size geri gelecek.');
+        return redirect()->to($this->safeReturn($request, route('panel.yayinisleri.eser', $book)))
+            ->with('status', 'Revizyon talebi yazara gönderildi'.($drafts ? " ({$drafts} öneri ile)" : '').'. Yazar düzeltip gönderdiğinde kitap size geri gelecek.');
     }
 
     public function sendToFinal(Request $request, Book $book): RedirectResponse
@@ -219,18 +225,16 @@ class YayinIsleriController extends Controller
 
         EditorialWorkflow::sendToFinalApproval($book, $request->user(), $data['note'] ?? null);
 
-        return redirect()->route('panel.yayinisleri.eser', $book)
+        return redirect()->to($this->safeReturn($request, route('panel.yayinisleri.eser', $book)))
             ->with('status', 'Kitap Süper Admin\'in nihai onayına gönderildi.');
     }
 
-    public function yazismalar(): View
+    /** Okuma modundaki alt bardan gelinirse oraya dön (yalnız aynı site). */
+    private function safeReturn(Request $request, string $fallback): string
     {
-        return view('panel.yayin-isleri.yazismalar');
-    }
+        $back = (string) $request->input('donus', '');
 
-    public function takvim(): View
-    {
-        return view('panel.yayin-isleri.takvim');
+        return $back !== '' && str_starts_with($back, url('/')) ? $back : $fallback;
     }
 
     public function ayarlar(): View

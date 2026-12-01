@@ -116,19 +116,62 @@ function unwrap(root, id) {
     });
 }
 
+// Faz I4 — düzeltme önerisi önizlemesi: kelime düzeyinde fark (en uzun ortak alt dizi).
+// Metinler 500 karakteri geçmez; çıktı [{type: same|del|add, text}].
+export function wordDiff(before, after) {
+    const a = before.split(/(\s+)/).filter((part) => part !== '');
+    const b = after.split(/(\s+)/).filter((part) => part !== '');
+    const n = a.length;
+    const m = b.length;
+    const lcs = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+            lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+        }
+    }
+    const out = [];
+    const push = (type, text) => {
+        const last = out[out.length - 1];
+        if (last && last.type === type) last.text += text;
+        else out.push({ type, text });
+    };
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+        if (a[i] === b[j]) {
+            push('same', a[i]);
+            i++;
+            j++;
+        } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+            push('del', a[i++]);
+        } else {
+            push('add', b[j++]);
+        }
+    }
+    while (i < n) push('del', a[i++]);
+    while (j < m) push('add', b[j++]);
+    return out;
+}
+
 export default function readingMarks(config) {
-    const enabled = Boolean(config.marks);
+    // Faz I4: inceleme modunda (config.review) okur işaretleri yok ama seçim → Düzeltme Öner / Yorum
+    // Ekle var; iletilmiş öneriler (config.suggestions) yazarın okumasında da metne işlenir.
+    const enabled = Boolean(config.marks) || Boolean(config.review) || Boolean(config.suggestions?.length);
     let selectionTimer = null;
     let toastTimer = null;
 
     return {
-        marks: config.marks || [],
+        marks: [...(config.marks || []), ...(config.suggestions || [])],
         selBar: null,
         pending: null,
         notePanel: null,
         markMenu: null,
         toast: null,
         markBusy: false,
+        suggestForm: null,
+        suggestView: null,
+        notesOpen: false,
+        notesFilter: 'tumu',
 
         initMarks() {
             if (!enabled) return;
@@ -212,7 +255,7 @@ export default function readingMarks(config) {
         // --- Seçim ----------------------------------------------------------------------------
         // Seçim tek bir bölümün içindeyse üstünde Alıntıla / Not Al / Fosforla.
         selectionChanged() {
-            if (!this.$root.isConnected || !this.ready || this.notePanel) return;
+            if (!this.$root.isConnected || !this.ready || this.notePanel || this.suggestForm) return;
             const selection = window.getSelection();
             if (!selection || selection.isCollapsed || !selection.rangeCount) {
                 this.selBar = null;
@@ -243,6 +286,7 @@ export default function readingMarks(config) {
             const page = this.pageOfRect(first);
             this.pending = {
                 chapter: Number(section.dataset.chapter),
+                chapterTitle: section.dataset.title || '',
                 start,
                 end,
                 quote: model.text.slice(start, end),
@@ -281,6 +325,7 @@ export default function readingMarks(config) {
             if (this.notePanel?.mode === 'new') this.cancelNote();
             this.notePanel = null;
             this.markMenu = null;
+            this.suggestView = null;
         },
 
         // --- Eylemler ---------------------------------------------------------------------------
@@ -377,6 +422,12 @@ export default function readingMarks(config) {
             if (!mark) return;
             event.preventDefault();
             const rect = target.getBoundingClientRect();
+            if (mark.suggestion) {
+                this.notePanel = null;
+                this.markMenu = null;
+                this.suggestView = { ...mark.suggestion, markId: mark.id, quote: mark.quote, ...this.panelPlace({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }) };
+                return;
+            }
             if (mark.type === 'not') {
                 this.markMenu = null;
                 this.notePanel = { mode: 'view', id: mark.id, quote: mark.quote, text: mark.content || '', confirm: false, ...this.panelPlace({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }) };
@@ -426,6 +477,113 @@ export default function readingMarks(config) {
             } finally {
                 this.markBusy = false;
             }
+        },
+
+        // --- İnceleme notları (Faz I4, mockup 2.1 / 2.2) ----------------------------------------
+        suggestionMarks() {
+            return this.marks.filter((mark) => mark.suggestion);
+        },
+        visibleSuggestions() {
+            const list = this.suggestionMarks()
+                .slice()
+                .sort((a, b) => (a.anchor?.chapter ?? 0) - (b.anchor?.chapter ?? 0) || (a.anchor?.start ?? 0) - (b.anchor?.start ?? 0));
+            return this.notesFilter === 'tumu' ? list : list.filter((mark) => mark.suggestion.status === this.notesFilter);
+        },
+        suggestionCount(status = null) {
+            return this.suggestionMarks().filter((mark) => !status || mark.suggestion.status === status).length;
+        },
+        // "Düzeltme Öner" / "Yorum Ekle": seçilen yer açık mavi kalır, pop-up açılır.
+        startSuggest(kind) {
+            const pending = this.pending;
+            if (!pending || !config.review) return;
+            this.selBar = null;
+            wrap(textModel(this.section(pending.chapter)), pending.start, pending.end, 'pending', 'pending');
+            window.getSelection()?.removeAllRanges();
+            this.suggestForm = {
+                kind,
+                quote: pending.quote,
+                suggested: kind === 'duzeltme' ? pending.quote.replace(/\s+/g, ' ') : '',
+                explanation: '',
+                page: pending.page,
+                chapterTitle: pending.chapterTitle,
+                error: '',
+            };
+            this.$nextTick(() => this.$refs.suggestText?.focus());
+        },
+        cancelSuggest() {
+            unwrap(this.$refs.flow, 'pending');
+            this.suggestForm = null;
+            this.pending = null;
+        },
+        suggestDiff() {
+            const form = this.suggestForm;
+            if (!form || form.kind !== 'duzeltme') return [];
+            return wordDiff(form.quote.replace(/\s+/g, ' '), (form.suggested || '').replace(/\s+/g, ' '));
+        },
+        // Pop-up'taki "Yorum Ekle" öneriyi yoruma çevirip kaydeder (açıklama yorum metni olur).
+        async saveSuggest(kindOverride = null) {
+            const form = this.suggestForm;
+            const pending = this.pending;
+            if (!form || !pending || this.markBusy) return;
+            const kind = kindOverride || form.kind;
+            if (kind === 'duzeltme' && !form.suggested.trim()) {
+                form.error = 'Önerilen yeni metni yazın.';
+                return;
+            }
+            if (kind === 'yorum' && !form.explanation.trim()) {
+                form.error = form.kind === 'duzeltme' ? 'Yorum olarak kaydetmek için açıklama alanına yorumunuzu yazın.' : 'Yorumunuzu yazın.';
+                return;
+            }
+            this.markBusy = true;
+            try {
+                const response = await fetch(config.review.storeUrl, {
+                    method: 'POST',
+                    headers: this.jsonHeaders(),
+                    body: JSON.stringify({
+                        kind,
+                        quote: pending.quote,
+                        suggested_text: kind === 'duzeltme' ? form.suggested.trim() : null,
+                        explanation: form.explanation.trim() || null,
+                        anchor: { chapter: pending.chapter, start: pending.start, end: pending.end, prefix: pending.prefix, suffix: pending.suffix },
+                        page: pending.page,
+                        chapter_title: pending.chapterTitle || null,
+                    }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    form.error = data.message || 'Kaydedilemedi. Sayfayı yenileyip tekrar deneyin.';
+                    return;
+                }
+                unwrap(this.$refs.flow, 'pending');
+                this.marks.push(data);
+                this.applyMark(this.marks[this.marks.length - 1]);
+                this.suggestForm = null;
+                this.pending = null;
+                this.showToast(kind === 'duzeltme' ? 'Öneri kaydedildi — Revizyon Talebi ile yazara iletilecek.' : 'Yorum kaydedildi.');
+            } catch {
+                form.error = 'Bağlantı kurulamadı, tekrar deneyin.';
+            } finally {
+                this.markBusy = false;
+            }
+        },
+        async deleteSuggestion(markId) {
+            const mark = this.marks.find((item) => item.id === markId);
+            if (!mark?.suggestion || !config.review?.deleteUrl || this.markBusy) return;
+            this.markBusy = true;
+            try {
+                const response = await fetch(config.review.deleteUrl.replace('__ID__', mark.suggestion.id), { method: 'DELETE', headers: this.jsonHeaders() });
+                if (!response.ok && response.status !== 404) throw new Error();
+                this.removeMark(markId);
+                this.suggestView = null;
+            } catch {
+                this.showToast('Silinemedi, tekrar deneyin.');
+            } finally {
+                this.markBusy = false;
+            }
+        },
+        // Notlar panelinden metindeki yere: bağlantı sayfalı okuyucunun çapa yakalayıcısına gider.
+        suggestionHref(mark) {
+            return `#isaret-${mark.id}`;
         },
 
         // --- Yardımcılar --------------------------------------------------------------------------

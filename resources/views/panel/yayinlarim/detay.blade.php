@@ -154,4 +154,9 @@
             @endif
         </section>
     </div>
+
+    {{-- Faz I4: sorumlunun düzeltme önerileri / yorumları (yalnız iletilmişler) ve görüşmeler. --}}
+    @if ($isBook)
+        @include('panel.yayinlarim._oneriler', ['book' => $item])
+    @endif
 @endsection

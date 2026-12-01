@@ -21,7 +21,8 @@
     @else
         @if ($reviewMode ?? false)
             {{-- Faz I2 — inceleme okuması (mockup 2.1 "İnceleme Modu (Admin)"): satın almadan, kayıt
-                 tutmadan. Düzeltme önerileri / notlar Faz I4'te; şimdilik okuma + incelemeye dönüş. --}}
+                 tutmadan. Faz I4: metin seçip Düzeltme Öner / Yorum Ekle, Notlar paneli ve kararlar
+                 okuyucunun üstündeki inceleme çubuğunda (x-paged-reader, $review). --}}
             <div class="mb-4 mx-auto max-w-[46rem] flex flex-wrap items-center justify-center gap-x-3 gap-y-2 font-sans text-center" data-review-mode>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1 text-xs font-medium text-orange-800 ring-1 ring-inset ring-orange-200">
                     <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span> İnceleme Modu
@@ -53,6 +54,8 @@
             :marks="$marks"
             :noteable-type="\App\Models\Book::class"
             :noteable-id="$book->id"
+            :review="$review ?? null"
+            :suggestions="$suggestions ?? []"
         >
             @foreach ($sections as $section)
                 @php $c = $section['chapter']; @endphp

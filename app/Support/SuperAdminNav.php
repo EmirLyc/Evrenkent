@@ -21,8 +21,6 @@ class SuperAdminNav
      * @var array<string, array{0: string, 1: string}>
      */
     public const UPCOMING = [
-        'yayin-takvimi' => ['Yayın Takvimi', 'I4'],
-        'yazismalar' => ['Yazışmalar', 'I4'],
         'gelir-analizi' => ['Gelir Analizi', 'I8'],
         'hak-edisler' => ['Hak Edişler ve Ödemeler', 'I8'],
         'finansal-mutabakat' => ['Finansal Mutabakat', 'I8'],
@@ -47,7 +45,10 @@ class SuperAdminNav
             str_starts_with($name, 'panel.adminpanel.sayilar.'),
             str_starts_with($name, 'panel.adminpanel.makaleler.') => 'dergiler',
             $name === 'panel.adminpanel.placeholder' => (string) $route->parameter('section'),
-            str_starts_with($name, 'panel.mesajlar.') => 'yazismalar',
+            str_starts_with($name, 'panel.mesajlar.'),
+            $name === 'panel.adminpanel.yazismalar' => 'yazismalar',
+            $name === 'panel.adminpanel.yayin-takvimi' => 'yayin-takvimi',
+            $name === 'panel.surumler.kitap' => 'kitaplar',
             str_starts_with($name, 'panel.adminpanel.kullanicilar.') => 'kullanicilar',
             str_starts_with($name, 'panel.adminpanel.kategoriler.') => 'kategoriler',
             $name === 'panel.adminpanel.platform-ayarlari',

@@ -178,8 +178,9 @@ Route::middleware('auth')->prefix('panel')->as('panel.')->group(function () {
         Route::get('/eser/kitap/{book}', [YayinIsleriController::class, 'eser'])->name('eser');
         Route::post('/eser/kitap/{book}/revizyon', [YayinIsleriController::class, 'requestRevision'])->name('eser.revizyon');
         Route::post('/eser/kitap/{book}/nihai-onay', [YayinIsleriController::class, 'sendToFinal'])->name('eser.nihai-onay');
-        Route::get('/yazismalar', [YayinIsleriController::class, 'yazismalar'])->name('yazismalar');
-        Route::get('/takvim', [YayinIsleriController::class, 'takvim'])->name('takvim');
+        // Faz I4: gelen kutusu ve takvim (bkz. routes/editorial.php).
+        Route::get('/yazismalar', [ContentMessageController::class, 'index'])->name('yazismalar');
+        Route::get('/takvim', [\App\Http\Controllers\EditorialCalendarController::class, 'index'])->name('takvim');
         Route::get('/ayarlar', [YayinIsleriController::class, 'ayarlar'])->name('ayarlar');
     });
 

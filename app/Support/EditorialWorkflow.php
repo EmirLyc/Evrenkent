@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\ContentStatus;
 use App\Enums\ReviewStage;
 use App\Models\Book;
+use App\Models\ReviewSuggestion;
 use App\Models\User;
 use App\Notifications\EditorialStepNotification;
 use App\Notifications\EditorialWorkAssigned;
@@ -152,16 +153,35 @@ class EditorialWorkflow
         $book->reviews()->create(['reviewer_id' => $author->id, 'action' => 'gonderildi', 'note' => $note]);
         AuditLog::editorial($book, 'yayinevine_gonderildi', $resubmission ? 'Yazar yeniden gönderdi' : 'Yazar yayınevine gönderdi', $author);
 
+        // Faz I4: her gönderim bir sürüm — admin "Önceki sürümle karşılaştır" ile farkı görür.
+        Revisions::snapshot($book, $author);
+
         if ($resubmission && $book->assignee && $book->assignee->id !== $author->id) {
             $book->assignee->notify(new EditorialStepNotification($book, 'yeniden'));
         }
     }
 
-    /** Sorumlu yazardan revizyon ister (not yazara gider; yazar gönderince aynı sorumluya döner). */
-    public static function requestRevision(Book $book, User $by, string $note): void
+    /**
+     * Sorumlu yazardan revizyon ister ("Revizyon Talebini Gönder"; not yazara gider, yazar
+     * gönderince aynı sorumluya döner). Faz I4: taslak düzeltme önerileri / yorumlar aynı anda
+     * toplu olarak yazara iletilir (açık olur); not boşsa öneri sayısından üretilir.
+     */
+    public static function requestRevision(Book $book, User $by, ?string $note = null): void
     {
-        ContentReviewer::requestRevision($book, $by, $note);
-        AuditLog::editorial($book, 'revizyon_istendi', 'Sorumlu yazardan revizyon istedi', $by);
+        $sent = $book->suggestions()->where('status', ReviewSuggestion::STATUS_TASLAK)
+            ->update(['status' => ReviewSuggestion::STATUS_ACIK, 'sent_at' => now()]);
+
+        $summary = $sent > 0 ? "{$sent} düzeltme önerisi / yorum iletildi — eserin detay sayfasında görebilirsiniz." : null;
+        $note = trim(implode("\n\n", array_filter([trim((string) $note), $summary])));
+
+        ContentReviewer::requestRevision($book, $by, $note !== '' ? $note : 'Revizyon istendi.');
+        AuditLog::editorial($book, 'revizyon_istendi', 'Sorumlu yazardan revizyon istedi', $by, ['oneri' => $sent]);
+    }
+
+    /** Taslak (henüz iletilmemiş) öneri sayısı — revizyon talebinde not zorunluluğunu belirler. */
+    public static function draftSuggestionCount(Book $book): int
+    {
+        return $book->suggestions()->where('status', ReviewSuggestion::STATUS_TASLAK)->count();
     }
 
     public static function sendToFinalApproval(Book $book, User $by, ?string $note = null): void

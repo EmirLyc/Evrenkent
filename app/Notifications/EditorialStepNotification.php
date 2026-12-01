@@ -35,6 +35,12 @@ class EditorialStepNotification extends Notification
                 'body' => "\"{$title}\" sorumlusu tarafından nihai onayınıza gönderildi.".($this->note ? " Not: {$this->note}" : ''),
                 'url' => route('panel.adminpanel.kitaplar.index', ['durum' => 'nihai_onayda']),
             ],
+            // Faz I4: hedef tarih kaçtı (günlük editorial:check-deadlines) → Süper Admin'ler.
+            'riskli' => [
+                'title' => 'Riskli eser: hedef tarih aşıldı',
+                'body' => "\"{$title}\" — {$this->note}",
+                'url' => route('panel.adminpanel.yayin-takvimi', ['eser' => $this->book->id]),
+            ],
             'geri_gonder' => [
                 'title' => 'Kitap size geri gönderildi',
                 'body' => "\"{$title}\" nihai onaydan geri gönderildi: {$this->note}",

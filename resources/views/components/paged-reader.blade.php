@@ -34,6 +34,10 @@
     'marks' => null,
     'noteableType' => null,
     'noteableId' => null,
+    // Faz I4: inceleme (sorumlu / Süper Admin) — seçimde Düzeltme Öner / Yorum Ekle, Notlar paneli,
+    // Revizyon Talebi / Nihai Onay. $suggestions: metne işlenecek öneriler (ReviewSuggestion::toMark).
+    'review' => null,
+    'suggestions' => [],
 ])
 
 @php
@@ -69,7 +73,10 @@
         'markUrl' => auth()->check() ? route('panel.isaretler.sil', ['note' => '__ID__']) : null,
         'quotesUrl' => auth()->check() ? route('panel.alintilarim') : null,
         'notesUrl' => auth()->check() ? route('panel.notlarim') : null,
+        'review' => $review,
+        'suggestions' => array_values($suggestions),
     ];
+    $canSuggest = (bool) ($review['canSuggest'] ?? false);
     $tocIndex = 0;
 @endphp
 
@@ -79,6 +86,9 @@
      @reader-toc.window="openToc()"
      @reader-search.window="openSearch()"
      class="paged-reader">
+    @if ($review)
+        @include('components.paged-reader-review-bar', ['review' => $review])
+    @endif
     {{-- rt-viewport / rt-sizer / rt-clip: telefonda (.is-flowing, Faz H6) sabit ölçüler app.css'te kalkıyor. --}}
     <div x-ref="viewport" class="rt-viewport overflow-x-auto overflow-y-hidden pb-2" @touchstart.passive="touchStart($event)" @touchend.passive="touchEnd($event)" @click="tap($event)">
         <div x-ref="sizer" class="rt-sizer relative mx-auto" style="width: {{ $pageWidth }}px; height: {{ $pageHeight }}px" :style="{ width: Math.round({{ $pageWidth }} * scale) + 'px', height: Math.round({{ $pageHeight }} * scale) + 'px' }">
@@ -214,7 +224,19 @@
         </div>
     </div>
 
-    @if ($config['marks'] !== null)
+    @if ($review || $suggestions)
+        @include('components.paged-reader-review', ['review' => $review, 'canSuggest' => $canSuggest])
+    @endif
+
+    @if ($config['marks'] === null && $review)
+        <div x-show="toast" x-cloak x-transition.opacity class="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4 font-sans" :class="flowing && '!bottom-20'" role="status">
+            <div class="flex max-w-lg items-center gap-3 rounded-full bg-slate-900 px-5 py-2.5 text-sm text-white shadow-lg">
+                <span x-text="toast?.text"></span>
+            </div>
+        </div>
+    @endif
+
+    @if ($config['marks'] !== null && ! $canSuggest)
         {{-- Seçim menüsü (Okuma modu 1): Alıntıla · Not Al · Fosforla. --}}
         <div x-show="selBar" x-cloak class="reader-panel fixed z-40 flex items-stretch rounded-xl p-1 font-reading text-[1.02rem] shadow-xl"
              :class="selBar?.above && '-translate-y-full'" :style="selBar && { left: selBar.x + 'px', top: selBar.y + 'px' }"

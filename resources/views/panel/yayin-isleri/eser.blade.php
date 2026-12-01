@@ -21,6 +21,10 @@
         ['Yayın Tarihi', $book->scheduled_publish_at, 'bg-slate-800 rounded-sm'],
     ];
     $field = 'w-full rounded-md border-slate-300 text-sm focus:border-slate-500 focus:ring-slate-500';
+    // Faz I4: düzeltme önerileri, sürümler, görüşmeler, emniyet payı.
+    $suggestions = $book->suggestions;
+    $draftCount = $suggestions->where('status', \App\Models\ReviewSuggestion::STATUS_TASLAK)->count();
+    $H = \App\Support\EditorialCalendar::HEALTH;
 @endphp
 
 @section('content')
@@ -56,6 +60,7 @@
                         <x-heroicon-o-book-open class="w-4 h-4" /> Okuma Modunda İncele
                     </a>
                     <a href="{{ route('kitaplar.show', $book) }}" class="btn-outline btn-sm"><x-heroicon-o-eye class="w-4 h-4" /> Tanıtım Sayfası</a>
+                    <a href="{{ route('panel.yayinisleri.yazismalar', ['yazisma' => \App\Support\Conversations::key($book, 'yazar')]) }}" class="btn-outline btn-sm"><x-heroicon-o-chat-bubble-left-right class="w-4 h-4" /> Yazarla Yazış</a>
                 </div>
                 <p class="text-xs text-slate-500 mt-3">Okuma modunda tüm bölümleri, videoları, dipnotları ve gömülü belgeleri satın almadan açabilirsiniz; bu okuma okur kaydı (Kitaplığım, okuma ilerlemesi) oluşturmaz.</p>
             </section>
@@ -77,11 +82,14 @@
 
                         <form x-show="mode === 'revizyon'" x-cloak method="POST" action="{{ route('panel.yayinisleri.eser.revizyon', $book) }}" class="rounded-lg border border-orange-200 bg-orange-50/50 p-4 space-y-3">
                             @csrf
+                            @if ($draftCount > 0)
+                                <p class="text-sm text-orange-900 bg-white/70 rounded-md px-3 py-2" data-draft-info><strong>{{ $draftCount }}</strong> taslak düzeltme önerisi / yorum yazara toplu olarak iletilecek.</p>
+                            @endif
                             <label class="block">
-                                <span class="block text-sm font-medium text-slate-700 mb-1">Yazara not <span class="text-red-500">*</span></span>
-                                <textarea name="note" rows="4" maxlength="2000" required class="{{ $field }}" placeholder="Neyin düzeltilmesi gerektiğini yazın…">{{ old('note') }}</textarea>
+                                <span class="block text-sm font-medium text-slate-700 mb-1">Yazara not @if ($draftCount === 0)<span class="text-red-500">*</span>@else<span class="font-normal text-slate-400">(isteğe bağlı)</span>@endif</span>
+                                <textarea name="note" rows="4" maxlength="2000" @required($draftCount === 0) class="{{ $field }}" placeholder="Neyin düzeltilmesi gerektiğini yazın…">{{ old('note') }}</textarea>
                             </label>
-                            <p class="text-xs text-slate-500">Eser yazara "Düzeltme İstendi" olarak döner; metni yalnız yazar değiştirebilir.</p>
+                            <p class="text-xs text-slate-500">Eser yazara "Düzeltme İstendi" olarak döner; metni yalnız yazar değiştirebilir. Okuma modunda metin seçerek düzeltme önerisi ekleyebilirsiniz.</p>
                             <button type="submit" class="btn-dark btn-sm">Revizyon Talebini Gönder</button>
                         </form>
 
@@ -113,6 +121,67 @@
                                 Bu aşamada sizden beklenen bir işlem yok.
                         @endswitch
                     </p>
+                @endcan
+            </section>
+
+            {{-- Faz I4 — mockup 2.1 sağ panel "Notlar": metne bağlı düzeltme önerileri / yorumlar (gerçek veri). --}}
+            @include('panel.yayin-isleri._oneriler', ['book' => $book, 'suggestions' => $suggestions, 'canEdit' => auth()->user()->can('suggest', $book)])
+
+            {{-- Görüşmeler --}}
+            <section id="gorusmeler" class="card p-4 sm:p-6 scroll-mt-24" data-meetings>
+                <div class="flex items-center justify-between gap-3 mb-4">
+                    <h2 class="font-serif text-lg font-semibold text-slate-900">Görüşmeler</h2>
+                    @can('scheduleMeeting', $book)
+                        <button type="button" class="btn-outline btn-sm" x-data @click="$dispatch('open-meeting')"><x-heroicon-o-calendar-days class="w-4 h-4" /> Görüşme Planla</button>
+                    @endcan
+                </div>
+                @forelse ($book->meetings as $meeting)
+                    <div class="rounded-lg border border-slate-200 p-3 sm:p-4 mb-3 last:mb-0" x-data="{ notes: false }" data-meeting="{{ $meeting->id }}">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="text-sm font-semibold text-slate-900">{{ $meeting->title }}</div>
+                                <div class="text-xs text-slate-500 mt-0.5">{{ $meeting->starts_at->translatedFormat('j F Y, l H:i') }} · {{ $meeting->duration_minutes }} dk · Katılımcılar: {{ $meeting->participants->pluck('name')->implode(', ') }}</div>
+                            </div>
+                            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ $meeting->statusClasses() }}">{{ $meeting->statusLabel() }}</span>
+                        </div>
+                        @if ($meeting->agenda)
+                            <p class="text-sm text-slate-600 mt-2 whitespace-pre-line"><span class="text-slate-400">Gündem:</span> {{ $meeting->agenda }}</p>
+                        @endif
+                        @if ($meeting->notes)
+                            <p class="text-sm text-slate-700 mt-2 whitespace-pre-line rounded-md bg-slate-50 px-3 py-2"><span class="text-slate-400">Görüşme notu:</span> {{ $meeting->notes }}</p>
+                        @endif
+                        <div class="flex flex-wrap items-center gap-3 mt-3 text-sm">
+                            @if ($meeting->join_url && $meeting->status === \App\Models\Meeting::STATUS_PLANNED)
+                                <a href="{{ $meeting->join_url }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-medium text-violet-700 hover:underline"><x-heroicon-o-video-camera class="w-4 h-4" /> Toplantıya katıl</a>
+                            @endif
+                            @can('scheduleMeeting', $book)
+                                <button type="button" class="text-navy hover:underline" @click="notes = !notes">Not / durum</button>
+                                <button type="button" class="text-slate-600 hover:underline" @click="$dispatch('open-meeting-{{ $meeting->id }}')">Düzenle</button>
+                            @endcan
+                        </div>
+                        @can('scheduleMeeting', $book)
+                            <form x-show="notes" x-cloak method="POST" action="{{ route('panel.gorusmeler.update', $meeting) }}" class="mt-3 space-y-2">
+                                @csrf @method('PUT')
+                                <input type="hidden" name="donus" value="{{ route('panel.yayinisleri.eser', $book) }}#gorusmeler">
+                                <textarea name="notes" rows="3" maxlength="5000" class="{{ $field }}" placeholder="Görüşmede konuşulanlar, alınan kararlar…">{{ $meeting->notes }}</textarea>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <select name="status" class="rounded-md border-slate-300 text-sm">
+                                        <option value="planlandi" @selected($meeting->status === 'planlandi')>Planlandı</option>
+                                        <option value="yapildi" @selected($meeting->status === 'yapildi')>Yapıldı</option>
+                                        <option value="iptal" @selected($meeting->status === 'iptal')>İptal edildi</option>
+                                    </select>
+                                    <button type="submit" class="btn-dark btn-sm">Kaydet</button>
+                                    <span class="text-xs text-slate-400">Görüşme notunu yalnız siz ve Süper Admin görür.</span>
+                                </div>
+                            </form>
+                            @include('panel.gorusmeler._modal', ['book' => $book, 'meeting' => $meeting, 'candidates' => $meetingCandidates, 'donus' => route('panel.yayinisleri.eser', $book).'#gorusmeler'])
+                        @endcan
+                    </div>
+                @empty
+                    <p class="text-sm text-slate-500">Henüz görüşme planlanmadı. Yazarla Zoom görüşmesi planlayıp bağlantısını paylaşabilirsiniz.</p>
+                @endforelse
+                @can('scheduleMeeting', $book)
+                    @include('panel.gorusmeler._modal', ['book' => $book, 'candidates' => $meetingCandidates, 'donus' => route('panel.yayinisleri.eser', $book).'#gorusmeler'])
                 @endcan
             </section>
 
@@ -161,7 +230,29 @@
                         </li>
                     @endforeach
                 </ul>
-                <p class="text-xs text-slate-400 mt-3">Tarihleri Süper Admin belirler.</p>
+                @unless ($published)
+                    <div class="mt-4 flex items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-2" data-health="{{ $calendar['health'] }}">
+                        <span class="text-xs text-slate-500">Emniyet payı{{ $calendar['buffer'] !== null ? ': '.$calendar['buffer'].' gün' : '' }}</span>
+                        <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset {{ $H[$calendar['health']][3] }}">{{ $H[$calendar['health']][0] }}</span>
+                    </div>
+                @endunless
+                <p class="text-xs text-slate-400 mt-3">Tarihleri Süper Admin belirler. <a href="{{ route('panel.yayinisleri.takvim', ['eser' => $book->id]) }}" class="underline">Takvimde gör</a></p>
+            </section>
+
+            <section class="card p-4 sm:p-5" data-revisions>
+                <h2 class="font-serif text-base font-semibold text-slate-900 mb-3">Sürümler</h2>
+                @if ($book->revisions->isEmpty())
+                    <p class="text-sm text-slate-500">Henüz sürüm yok — yazarın her gönderimi bir sürüm olarak saklanır.</p>
+                @else
+                    <ul class="space-y-1.5 text-sm">
+                        @foreach ($book->revisions->take(5) as $revision)
+                            <li class="flex justify-between gap-2"><span class="text-slate-800">{{ $revision->number }}. sürüm</span><span class="text-xs text-slate-500">{{ $revision->created_at->translatedFormat('j M Y H:i') }}</span></li>
+                        @endforeach
+                    </ul>
+                    @if ($book->revisions->count() > 1)
+                        <a href="{{ route('panel.surumler.kitap', $book) }}" class="btn-outline btn-sm w-full justify-center mt-3" data-compare-link><x-heroicon-o-document-duplicate class="w-4 h-4" /> Önceki sürümle karşılaştır</a>
+                    @endif
+                @endif
             </section>
 
             <section class="card p-4 sm:p-5">

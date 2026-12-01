@@ -128,7 +128,44 @@ class BookController extends Controller
         // Faz H3: okurun bu kitaptaki alıntı / not / fosforları metinde gösterilsin.
         $marks = $reviewMode ? null : $user?->readingMarksFor($book);
 
-        return view('books.read', compact('book', 'chapters', 'chapter', 'sections', 'readingListItem', 'contents', 'marks', 'reviewMode'));
+        // Faz I4: inceleme notları — sorumlu / Süper Admin hepsini (taslaklar dahil), yazar iletilmiş
+        // olanları metinde görür; sorumlu editoryal süreçteyken metin seçip öneri ekler.
+        [$review, $suggestions] = $this->reviewContext($book, $user, $isReviewer, $isAuthor);
+
+        return view('books.read', compact('book', 'chapters', 'chapter', 'sections', 'readingListItem', 'contents', 'marks', 'reviewMode', 'review', 'suggestions'));
+    }
+
+    /** @return array{0: ?array, 1: array} */
+    private function reviewContext(Book $book, ?\App\Models\User $user, bool $isReviewer, bool $isAuthor): array
+    {
+        if (! $user || (! $isReviewer && ! $isAuthor)) {
+            return [null, []];
+        }
+
+        $query = $book->suggestions()->with('user');
+        if (! $isReviewer) {
+            $query->sent();
+        }
+        $suggestions = $query->get()->map->toMark()->all();
+
+        if (! $isReviewer) {
+            return [null, $suggestions];
+        }
+
+        $readUrl = request()->fullUrl();
+
+        return [[
+            'canSuggest' => $user->can('suggest', $book),
+            'canAct' => $user->can('reviewerAct', $book),
+            'storeUrl' => route('panel.oneriler.store', $book),
+            'deleteUrl' => route('panel.oneriler.destroy', ['suggestion' => '__ID__']),
+            'revisionUrl' => route('panel.yayinisleri.eser.revizyon', $book),
+            'finalUrl' => route('panel.yayinisleri.eser.nihai-onay', $book),
+            'returnUrl' => $readUrl,
+            'eserUrl' => $user->isEditorialManager() && $book->assignee_id === $user->id ? route('panel.yayinisleri.eser', $book) : null,
+            'bookTitle' => $book->title,
+            'authorName' => $book->author?->name,
+        ], $suggestions];
     }
 
     /**

@@ -17,7 +17,7 @@
             ['Ana Sayfa', 'home', route('panel.yayinisleri.index'), 'panel.yayinisleri.index'],
             ['İnceleme Kuyruğu', 'clipboard-document-list', route('panel.yayinisleri.inceleme-kuyrugu'), 'panel.yayinisleri.inceleme-kuyrugu', $queueCount],
             ['Sorumlu Olduğum Eserler', 'document-text', route('panel.yayinisleri.eserlerim'), 'panel.yayinisleri.eserlerim|panel.yayinisleri.eser'],
-            ['Yazışmalar', 'chat-bubble-left-right', route('panel.yayinisleri.yazismalar'), 'panel.yayinisleri.yazismalar'],
+            ['Yazışmalar', 'chat-bubble-left-right', route('panel.yayinisleri.yazismalar'), 'panel.yayinisleri.yazismalar|panel.mesajlar.*', \App\Support\Conversations::totalUnread($user)],
             ['Takvim', 'calendar-days', route('panel.yayinisleri.takvim'), 'panel.yayinisleri.takvim'],
         ],
         'Hesap ve Destek' => [

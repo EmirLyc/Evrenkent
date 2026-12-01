@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\ContentStatus;
 use App\Models\Article;
 use App\Models\User;
+use App\Support\Conversations;
 
 class ArticlePolicy
 {
@@ -63,12 +64,19 @@ class ArticlePolicy
         return $user->hasRole('super_admin') || ($article->trashed() && $article->author_id === $user->id);
     }
 
-    /** Esere bağlı yazışma (Sohbet / Mesajlar): yazar, Süper Admin ve sayının dergi editörü. */
+    /**
+     * Esere bağlı yazışmayı görme (Faz I4 izin matrisi — App\Support\Conversations): yazar ve
+     * makale gönderdiği derginin editörü yazışır; Süper Admin salt-okur görür.
+     */
     public function converse(User $user, Article $article): bool
     {
-        return $user->hasRole('super_admin')
-            || $article->author_id === $user->id
-            || ($user->hasRole('dergi_editoru') && $article->magazineIssue?->editor_id === $user->id);
+        return Conversations::canView($user, $article);
+    }
+
+    /** Yazar kanalına mesaj yazma: yazar ↔ derginin editörü. */
+    public function message(User $user, Article $article): bool
+    {
+        return Conversations::canWrite($user, $article);
     }
 
     /**

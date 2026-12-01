@@ -8,7 +8,7 @@
     $isEditorialPanel = ($panel ?? null) === 'yayin-isleri';
     $panelHome = $isEditorialPanel ? route('panel.yayinisleri.index') : route('panel.adminpanel.index');
     $panelName = $isEditorialPanel ? 'Yayın İşleri Paneli' : 'Süper Admin Paneli';
-    $panelInbox = $isEditorialPanel ? route('panel.yayinisleri.yazismalar') : route('panel.adminpanel.placeholder', 'yazismalar');
+    $panelInbox = $isEditorialPanel ? route('panel.yayinisleri.yazismalar') : route('panel.adminpanel.yazismalar');
     $searchHint = $isEditorialPanel ? 'Eser adı, yazar veya anahtar kelime ile ara…' : 'Kitap, yazar, dergi veya kullanıcı ara…';
     $me = auth()->user();
     $initials = mb_strtoupper(collect(explode(' ', $me->name))->filter()->take(2)->map(fn ($p) => mb_substr($p, 0, 1))->implode(''));
@@ -99,9 +99,13 @@
 
                             <x-notifications-bell />
 
-                            {{-- Zarf: mockup 2.0 — yazışmalar (henüz gelen kutusu yok, Faz I4). --}}
-                            <a href="{{ $panelInbox }}" title="Yazışmalar" class="inline-flex items-center text-slate-500 hover:text-slate-900 transition-colors">
+                            {{-- Zarf: mockup 2.0 — Yazışmalar gelen kutusu (Faz I4), okunmamış rozeti. --}}
+                            @php($envelopeUnread = \App\Support\Conversations::totalUnread($me))
+                            <a href="{{ $panelInbox }}" title="Yazışmalar" class="relative inline-flex items-center text-slate-500 hover:text-slate-900 transition-colors" data-envelope>
                                 <x-heroicon-o-envelope class="w-5 h-5" />
+                                @if ($envelopeUnread > 0)
+                                    <span class="absolute -top-1.5 -right-2 min-w-[1rem] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] leading-4 text-center">{{ $envelopeUnread }}</span>
+                                @endif
                             </a>
 
                             <div class="relative inline-flex items-center" x-data="{ open: false }" @click.outside="open = false">

@@ -433,6 +433,8 @@ class DemoContentSeeder extends Seeder
 
         // Faz I3: 3 seviyeli kategoriler + Kitap Bilgilerini Düzenle alanları.
         $this->seedCategoryTreeAndDetails($categories, $bookModels);
+        // Faz I4: düzeltme önerileri, sürümler, yazışmalar (ek dosyalı), görüşmeler.
+        $this->seedEditorialReview($admin);
 
         $this->command?->info('Demo içerik oluşturuldu: '.count($categories).' kategori, '.count($books).' kitap, '.count($issues).' dergi sayısı, '.count($articles).' makale.');
     }
@@ -531,6 +533,155 @@ class DemoContentSeeder extends Seeder
             $at = ($published->published_at ?? now())->copy()->subDays(30);
             $published->editorialAssignments()->create(['user_id' => $selin->id, 'assigned_by' => $admin?->id, 'assigned_at' => $at]);
             $published->forceFill(['assignee_id' => $selin->id, 'assigned_at' => $at])->saveQuietly();
+        }
+    }
+
+    /**
+     * Faz I4 demo — idempotent (her parça yalnız o eserde henüz yoksa yazılır):
+     *  - Karanlık Madde ve İnsan: 2 taslak öneri, yazar ↔ sorumlu yazışması (PDF ekli), yaklaşan Zoom görüşmesi.
+     *  - Zihin ve Evren: yazara iletilmiş 3 öneri (biri çözüldü, yanıtlı), yapılmış görüşme + not, 1 sürüm.
+     *  - İklim, Ekonomi ve Gelecek: 2 sürüm (fark gösterilsin), çözülmüş öneri, yazışma.
+     *  - Felsefede Özgürlük: sorumlu ↔ Süper Admin iç yazışması.
+     */
+    private function seedEditorialReview(?User $admin): void
+    {
+        $find = fn (string $title) => Book::where('slug', Str::slug($title))->with(['assignee', 'author', 'chapters'])->first();
+        $dark = $find('Karanlık Madde ve İnsan');
+        $mind = $find('Zihin ve Evren');
+        $climate = $find('İklim, Ekonomi ve Gelecek');
+        $freedom = $find('Felsefede Özgürlük');
+
+        // Bölümdeki bir cümleyi seçilmiş gibi bul: [bölüm sırası, cümle, başlangıç].
+        $pick = function (Book $book, int $order, int $paragraph) {
+            $chapter = $book->chapters->firstWhere('order', $order);
+            $paragraphs = \App\Support\Revisions::lines((string) $chapter?->content);
+            if (! isset($paragraphs[$paragraph])) {
+                return null;
+            }
+            $offset = 0;
+            for ($i = 0; $i < $paragraph; $i++) {
+                $offset += mb_strlen($paragraphs[$i]) + 1;
+            }
+            $sentence = preg_split('/(?<=\.)\s+/', $paragraphs[$paragraph])[0];
+
+            return [$chapter, $sentence, $offset];
+        };
+        $suggest = function (Book $book, int $order, int $paragraph, string $kind, string $status, ?string $explanation, ?string $reply = null, string $page = '') use ($pick) {
+            $found = $pick($book, $order, $paragraph);
+            if (! $found) {
+                return;
+            }
+            [$chapter, $sentence, $offset] = $found;
+            $words = explode(' ', rtrim($sentence, '.'));
+            $suggested = $kind === 'duzeltme' ? implode(' ', array_reverse(array_slice($words, -2))).' '.implode(' ', array_slice($words, 0, -2)).'.' : null;
+            $book->suggestions()->create([
+                'user_id' => $book->assignee_id,
+                'kind' => $kind,
+                'status' => $status,
+                'quote' => $sentence,
+                'anchor' => ['chapter' => $chapter->order, 'start' => $offset, 'end' => $offset + mb_strlen($sentence), 'prefix' => '', 'suffix' => ''],
+                'chapter_order' => $chapter->order,
+                'chapter_title' => $chapter->title,
+                // Sayfa numarası okuma sayfasında dizgiden hesaplanır; demo kayıtta uydurulmaz.
+                'page' => null,
+                'suggested_text' => $suggested ? ucfirst(mb_strtolower($suggested)) : null,
+                'explanation' => $explanation,
+                'sent_at' => $status !== 'taslak' ? now()->subDays(3) : null,
+                'author_reply' => $reply,
+                'replied_at' => $reply ? now()->subDays(2) : null,
+                'resolved_at' => $status === 'cozuldu' ? now()->subDays(2) : null,
+                'resolved_by' => $status === 'cozuldu' ? $book->author_id : null,
+            ]);
+        };
+        $message = function (Book $book, User $from, string $body, \Illuminate\Support\Carbon $at, string $channel = 'yazar', array $attachment = []) {
+            $book->messages()->forceCreate(['user_id' => $from->id, 'body' => $body, 'channel' => $channel, 'created_at' => $at, 'updated_at' => $at] + $attachment);
+        };
+
+        if ($dark?->assignee) {
+            if (! $dark->suggestions()->exists()) {
+                $suggest($dark, 2, 0, 'duzeltme', 'taslak', 'Cümlenin öğe dizilişi okumayı zorlaştırıyor; yüklemi sona almak daha akıcı olur.', null, '5');
+                $suggest($dark, 2, 2, 'yorum', 'taslak', 'Bu iddia için bir kaynak gösterilebilir mi?', null, '6');
+            }
+            if (! $dark->messages()->exists()) {
+                $path = 'yazismalar/kitap-'.$dark->id.'/karanlik-madde-rev2.pdf';
+                $pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+                \Illuminate\Support\Facades\Storage::disk(config('filesystems.documents_disk'))->put($path, $pdf);
+                $base = now()->subDays(1)->setTime(10, 24);
+                $message($dark, $dark->author, "Merhaba,\nGönderdiğiniz notları inceledim. Üçüncü bölümdeki kaynaklandırmayı güncelleyebilirim. Başka dikkat etmemi istediğiniz bir nokta var mı?", $base);
+                $message($dark, $dark->assignee, "Merhaba,\nTeşekkürler. Belirttiğimiz kaynakları eklemeniz yeterli olacak. Ayrıca ikinci bölümdeki şeklin açıklamasını biraz daha ayrıntılandırabilir misiniz?", $base->copy()->addMinutes(39));
+                $message($dark, $dark->author, "Talep ettiğiniz düzenlemeleri tamamladım. Güncellenmiş dosyayı ekte paylaşıyorum.", now()->subHours(3), 'yazar', [
+                    'attachment_path' => $path, 'attachment_name' => 'KaranlikMaddeveInsan_rev2.pdf', 'attachment_size' => strlen($pdf), 'attachment_mime' => 'application/pdf',
+                ]);
+            }
+            if (! $dark->meetings()->exists()) {
+                $meeting = $dark->meetings()->create([
+                    'organizer_id' => $dark->assignee_id,
+                    'title' => 'Editoryal görüşme — ikinci bölüm',
+                    'starts_at' => now()->addDays(3)->setTime(14, 0),
+                    'duration_minutes' => 45,
+                    'join_url' => 'https://zoom.us/j/1234567890',
+                    'agenda' => "İkinci bölümdeki kaynaklar\nŞekil açıklamaları",
+                ]);
+                $meeting->participants()->sync([$dark->author_id]);
+            }
+        }
+
+        if ($mind?->assignee) {
+            if (! $mind->suggestions()->exists()) {
+                $suggest($mind, 1, 0, 'duzeltme', 'acik', 'Yüklemle özne uyumu: tekil özneye tekil yüklem.', null, '2');
+                $suggest($mind, 2, 1, 'yorum', 'acik', 'Bu paragraf biraz daha açılabilir.', null, '4');
+                $suggest($mind, 3, 0, 'duzeltme', 'cozuldu', 'Terim tutarlılığı açısından.', 'Düzelttim, teşekkürler.', '7');
+            }
+            if (! $mind->revisions()->exists()) {
+                \App\Support\Revisions::snapshot($mind, $mind->author);
+            }
+            if (! $mind->meetings()->exists()) {
+                $meeting = $mind->meetings()->create([
+                    'organizer_id' => $mind->assignee_id,
+                    'title' => 'Revizyon görüşmesi',
+                    'starts_at' => now()->subDays(4)->setTime(11, 0),
+                    'duration_minutes' => 30,
+                    'join_url' => 'https://zoom.us/j/9876543210',
+                    'agenda' => 'Kaynaklandırma ve şekil açıklamaları',
+                    'notes' => 'Yazar üçüncü bölümdeki kaynakları bir hafta içinde ekleyecek; şekil açıklamaları genişletilecek.',
+                    'status' => 'yapildi',
+                ]);
+                $meeting->participants()->sync([$mind->author_id]);
+            }
+            if (! $mind->messages()->exists()) {
+                $message($mind, $mind->author, 'Toplantı için perşembe öğleden sonra uygunum.', now()->subDays(6)->setTime(16, 5));
+                $message($mind, $mind->assignee, 'Görüşme notlarını eser sayfasına ekledim. Önerileri detay sayfanızda görebilirsiniz.', now()->subDays(4)->setTime(12, 10));
+            }
+        }
+
+        if ($climate?->assignee && $climate->revisions()->count() < 2) {
+            $current = $climate->chapters->sortBy('order')->values();
+            $old = $current->map(function ($chapter, $i) {
+                $paragraphs = \App\Support\Revisions::lines((string) $chapter->content);
+                if ($i === 1) {
+                    array_pop($paragraphs);
+                    $paragraphs[0] = 'Bu bölümün ilk taslağında kaynaklar henüz eklenmemişti.';
+                }
+
+                return ['order' => (int) $chapter->order, 'title' => $chapter->title, 'content' => collect($paragraphs)->map(fn ($p) => '<p>'.e($p).'</p>')->implode('')];
+            })->all();
+            $climate->revisions()->delete();
+            $climate->revisions()->forceCreate(['number' => 1, 'submitted_by' => $climate->author_id, 'snapshot' => $old, 'created_at' => now()->subDays(12), 'updated_at' => now()->subDays(12)]);
+            \App\Support\Revisions::snapshot($climate, $climate->author);
+            if (! $climate->suggestions()->exists()) {
+                $suggest($climate, 2, 0, 'yorum', 'cozuldu', 'Ek tabloların kaynaklarını ekleyin.', 'Kaynakları ekledim.', '3');
+            }
+            if (! $climate->messages()->exists()) {
+                $message($climate, $climate->author, 'Ek tabloyu da ekledim, yeniden gönderdim.', now()->subDays(2)->setTime(9, 40));
+            }
+        }
+
+        // Atanmış diğer demo eserlerin de ilk gönderim sürümü olsun (eser sayfasındaki "Sürümler").
+        Book::whereNotNull('assignee_id')->whereDoesntHave('revisions')->get()
+            ->each(fn (Book $book) => \App\Support\Revisions::snapshot($book, $book->author));
+
+        if ($freedom?->assignee && $admin && ! $freedom->messages()->where('channel', 'ic')->exists()) {
+            $message($freedom, $freedom->assignee, 'Nihai onaya gönderdim; gömülü belgelerin hepsi test edildi. Yayın tarihi için bir değişiklik öngörmüyorum.', now()->subDays(1)->setTime(15, 30), 'ic');
         }
     }
 

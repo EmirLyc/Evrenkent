@@ -5,7 +5,10 @@ namespace App\Models\Concerns;
 use App\Enums\ContentStatus;
 use App\Enums\ReviewStage;
 use App\Models\ContentReview;
+use App\Models\ContentRevision;
 use App\Models\EditorialAssignment;
+use App\Models\Meeting;
+use App\Models\ReviewSuggestion;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -58,6 +61,24 @@ trait HasEditorialWorkflow
     public function editorialAssignments(): MorphMany
     {
         return $this->morphMany(EditorialAssignment::class, 'assignable')->latest('assigned_at')->latest('id');
+    }
+
+    /** Faz I4: metne bağlı düzeltme önerileri / yorumlar. */
+    public function suggestions(): MorphMany
+    {
+        return $this->morphMany(ReviewSuggestion::class, 'suggestable')->orderBy('chapter_order')->orderBy('id');
+    }
+
+    /** Faz I4: yazarın gönderimlerindeki anlık görüntüler (sürümler), en yenisi önce. */
+    public function revisions(): MorphMany
+    {
+        return $this->morphMany(ContentRevision::class, 'revisable')->orderByDesc('number');
+    }
+
+    /** Faz I4: esere bağlı görüşmeler. */
+    public function meetings(): MorphMany
+    {
+        return $this->morphMany(Meeting::class, 'meetable')->orderBy('starts_at');
     }
 
     /** "Son İşlem" sütunu: eserin en son geçmiş kaydı. */

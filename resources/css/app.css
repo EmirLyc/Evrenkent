@@ -1001,6 +1001,20 @@
     .rt-flow mark.rt-mark-pending {
         background-color: rgba(59, 130, 246, 0.24);
     }
+    /* Faz I4 — inceleme notları: düzeltme önerisi turuncu, yorum mavi (mockup 2.1); dalgalı alt çizgi
+       + açık zemin, satırlar kaymaz. */
+    .rt-flow mark.rt-mark-duzeltme {
+        background-color: rgba(251, 146, 60, 0.22);
+        text-decoration: underline wavy rgba(234, 88, 12, 0.75);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+    }
+    .rt-flow mark.rt-mark-yorum {
+        background-color: rgba(56, 189, 248, 0.2);
+        text-decoration: underline dotted rgba(2, 132, 199, 0.8);
+        text-decoration-thickness: 2px;
+        text-underline-offset: 3px;
+    }
     /* Not simgesi: notun ilk satırının solunda, sayfa kenarında (Okuma modu 12: "Notu gör"). */
     .rt-note-pin {
         position: absolute;

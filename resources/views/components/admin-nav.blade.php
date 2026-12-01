@@ -17,6 +17,9 @@
     $pendingMagazine = \App\Models\Article::whereIn('status', $pending)->count()
         + \App\Models\MagazineIssue::whereIn('status', $pending)->count();
 
+    // Faz I4: Süper Admin'in yazabildiği (iç yazışma / kendi sorumlu olduğu) yazışmalarda okunmamış.
+    $unreadMessages = \App\Support\Conversations::totalUnread(auth()->user());
+
     $section = \App\Support\SuperAdminNav::section(request());
     $soon = fn (string $key) => route('panel.adminpanel.placeholder', $key);
 
@@ -28,8 +31,8 @@
             ['kitaplar', 'Kitaplar', 'book-open', route('panel.adminpanel.kitaplar.index'), $pendingBooks],
             ['dergiler', 'Dergiler', 'newspaper', route('panel.adminpanel.dergiler.index'), $pendingMagazine],
             ['sozlukler', 'Sözlükler', 'language', route('panel.adminpanel.kitaplar.index', ['tur' => 'sozluk'])],
-            ['yayin-takvimi', 'Yayın Takvimi', 'calendar-days', $soon('yayin-takvimi')],
-            ['yazismalar', 'Yazışmalar', 'chat-bubble-left-right', $soon('yazismalar')],
+            ['yayin-takvimi', 'Yayın Takvimi', 'calendar-days', route('panel.adminpanel.yayin-takvimi')],
+            ['yazismalar', 'Yazışmalar', 'chat-bubble-left-right', route('panel.adminpanel.yazismalar'), $unreadMessages],
         ],
         'Finans Yönetimi' => [
             ['gelir-analizi', 'Gelir Analizi', 'chart-bar', $soon('gelir-analizi')],
@@ -76,7 +79,7 @@
                             <span class="truncate">{{ $label }}</span>
                         </span>
                         @if (! empty($link[4]))
-                            <span class="min-w-[1.25rem] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] leading-5 text-center shrink-0" title="Onay bekleyen">{{ $link[4] }}</span>
+                            <span class="min-w-[1.25rem] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] leading-5 text-center shrink-0" title="{{ $key === 'yazismalar' ? 'Okunmamış mesaj' : 'Onay bekleyen' }}">{{ $link[4] }}</span>
                         @endif
                     </a>
                 @endforeach

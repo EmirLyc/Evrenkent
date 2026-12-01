@@ -25,20 +25,14 @@ trait IsPublication
     }
 
     /**
-     * Yazışmaya katılabilecekler: yazar ve Süper Admin'ler; makalede sayının editörü de.
+     * Yazar kanalında yazışabilenler (Faz I4 izin matrisi — App\Support\Conversations): yazar ve
+     * eserin sorumlusu (makalede derginin editörü).
      *
      * @return Collection<int, User>
      */
     public function conversationParticipants()
     {
-        $editorId = $this instanceof Article ? $this->magazineIssue?->editor_id : null;
-
-        return User::role('super_admin')->get()
-            ->push($this->author)
-            ->when($editorId, fn ($users) => $users->push(User::find($editorId)))
-            ->filter()
-            ->unique('id')
-            ->values();
+        return \App\Support\Conversations::participants($this, \App\Models\ContentMessage::CHANNEL_AUTHOR);
     }
 
     /** Kartlardaki tür etiketi: Kitap / Sözlük (Faz G3) / Dergi Yazısı. */

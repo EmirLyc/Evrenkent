@@ -191,13 +191,18 @@ class TaslaklarimTest extends TestCase
         $this->actingAs($this->user('yazar'))->get(route('panel.yayinlarim.kitap.detay', $book))->assertForbidden();
     }
 
-    public function test_author_and_super_admin_can_message_each_other_about_a_book(): void
+    /**
+     * Faz I4 izin matrisi: yazar kitabın sorumlusuyla yazışır; Süper Admin yazar kanalını salt-okur
+     * görür (G1'de yazar ↔ Süper Admin'di — "Yazar → Süper Admin ❌").
+     */
+    public function test_author_and_assignee_message_each_other_and_super_admin_reads_only(): void
     {
         Notification::fake();
         $author = $this->user('yazar');
         $admin = $this->user('super_admin');
-        $book = $this->book($author, ContentStatus::RevizyonIstendi);
-        $book->reviews()->create(['reviewer_id' => $admin->id, 'action' => 'revizyon_istendi', 'note' => 'Kaynakçayı tamamlayın.']);
+        $sorumlu = $this->user(User::ROLE_EDITORIAL);
+        $book = $this->book($author, ContentStatus::RevizyonIstendi, ['assignee_id' => $sorumlu->id]);
+        $book->reviews()->create(['reviewer_id' => $sorumlu->id, 'action' => 'revizyon_istendi', 'note' => 'Kaynakçayı tamamlayın.']);
 
         $this->actingAs($author)->get(route('panel.mesajlar.kitap', $book))
             ->assertOk()
@@ -206,11 +211,15 @@ class TaslaklarimTest extends TestCase
 
         $this->actingAs($author)->post(route('panel.mesajlar.kitap.gonder', $book), ['body' => 'Hangi bölümler için?'])
             ->assertRedirect(route('panel.mesajlar.kitap', $book).'#son');
-        Notification::assertSentTo($admin, ContentMessageReceived::class);
+        Notification::assertSentTo($sorumlu, ContentMessageReceived::class);
+        Notification::assertNotSentTo($admin, ContentMessageReceived::class);
         Notification::assertNotSentTo($author, ContentMessageReceived::class);
 
-        $this->actingAs($admin)->get(route('panel.mesajlar.kitap', $book))->assertOk()->assertSee('Hangi bölümler için?')->assertSee('Süper Admin Paneli');
-        $this->actingAs($admin)->post(route('panel.mesajlar.kitap.gonder', $book), ['body' => '3. ve 5. bölümler.']);
+        $this->actingAs($admin)->get(route('panel.mesajlar.kitap', $book))->assertOk()->assertSee('Hangi bölümler için?')->assertSee('Süper Admin Paneli')
+            ->assertSee('yalnız okuyabilirsiniz');
+        $this->actingAs($admin)->post(route('panel.mesajlar.kitap.gonder', $book), ['body' => 'Süper Admin yazamaz.'])->assertForbidden();
+
+        $this->actingAs($sorumlu)->post(route('panel.mesajlar.kitap.gonder', $book), ['body' => '3. ve 5. bölümler.'])->assertRedirect();
         Notification::assertSentTo($author, ContentMessageReceived::class);
 
         $this->actingAs($author)->post(route('panel.mesajlar.kitap.gonder', $book), ['body' => ''])->assertSessionHasErrors('body');
